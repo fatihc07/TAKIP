@@ -181,3 +181,50 @@ export async function deleteWordFile(storagePath: string): Promise<void> {
   if (!supabase) return
   await supabase.storage.from(WORD_BUCKET).remove([storagePath])
 }
+
+export interface BackupSnapshot {
+  id: string
+  summary: string
+  created_by: string
+  created_at: string
+  data: TrackerDatabase
+}
+
+export async function saveBackupSnapshot(
+  db: TrackerDatabase,
+  actorLogin: string,
+  summary: string
+): Promise<void> {
+  if (!supabase) return
+  const { error } = await supabase.from('tracker_backups').insert({
+    data: db,
+    summary: summary || 'Otomatik yedek',
+    created_by: actorLogin,
+  })
+  if (error) {
+    // Non-fatal if table isn't created yet; surfaced clearly in BackupModal
+    throw new Error(error.message)
+  }
+}
+
+export async function listBackupSnapshots(limit = 25): Promise<BackupSnapshot[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('tracker_backups')
+    .select('id, summary, created_by, created_at, data')
+    .order('created_at', { ascending: false })
+    .limit(limit)
+
+  if (error) {
+    throw new Error(error.message)
+  }
+  return (data ?? []) as BackupSnapshot[]
+}
+
+export async function deleteBackupSnapshot(id: string): Promise<void> {
+  if (!supabase) return
+  const { error } = await supabase.from('tracker_backups').delete().eq('id', id)
+  if (error) {
+    throw new Error(error.message)
+  }
+}

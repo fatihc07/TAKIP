@@ -1,4 +1,4 @@
-import { LogOut, Plus, RefreshCw } from 'lucide-react'
+import { DatabaseBackup, LogOut, Plus, RefreshCw } from 'lucide-react'
 import type { ActiveTab, GitHubUser } from '../types'
 import { APP_VERSION } from '../version'
 
@@ -6,6 +6,7 @@ interface NavbarProps {
   activeTab: ActiveTab
   onTabChange: (tab: ActiveTab) => void
   onOpenCreate: () => void
+  onOpenBackup: () => void
   onSignOut: () => void
   ghUser: GitHubUser | null
   syncState: 'idle' | 'syncing' | 'synced' | 'error'
@@ -24,6 +25,7 @@ export function Navbar({
   activeTab,
   onTabChange,
   onOpenCreate,
+  onOpenBackup,
   onSignOut,
   ghUser,
   syncState,
@@ -113,6 +115,16 @@ export function Navbar({
               </button>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={onOpenBackup}
+            className="fey-btn-ghost flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium cursor-pointer"
+            title="Yedekler ve Geri Yükleme"
+          >
+            <DatabaseBackup className="h-3.5 w-3.5 text-[#4ebe96]" />
+            <span className="hidden sm:inline">Yedek</span>
+          </button>
 
           <button
             onClick={onOpenCreate}

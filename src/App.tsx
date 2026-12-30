@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, FileText, FolderKanban, Loader2, Plus, Search } from 'lucide-react'
+import { BackupModal } from './components/BackupModal'
 import { CreateItemModal } from './components/CreateItemModal'
 import { DetailView } from './components/DetailView'
 import { ItemCard } from './components/ItemCard'
@@ -12,6 +13,7 @@ import {
   extractGitHubUser,
   fetchSharedWorkspace,
   isSupabaseConfigured,
+  saveBackupSnapshot,
   saveSharedWorkspace,
   signOutUser,
   subscribeSharedWorkspace,
@@ -142,11 +144,13 @@ export default function App() {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<TrackedItem | null>(null)
+  const [backupOpen, setBackupOpen] = useState(false)
 
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle')
   const [syncError, setSyncError] = useState('')
   const skipNextRemoteSaveRef = useRef(true)
   const saveTimerRef = useRef<number | null>(null)
+  const lastBackupAtRef = useRef<number>(0)
 
   const actorName = ghUser?.login ?? 'Sen'
 
@@ -247,8 +251,14 @@ export default function App() {
     }
   }, [ghUser])
 
-  // Persist changes to shared Supabase Postgres workspace (fast debounce for near-instant sync)
+  // Persist changes to shared Supabase Postgres workspace + local emergency backup + automatic cloud snapshots
   useEffect(() => {
+    try {
+      localStorage.setItem('takip_emergency_backup_v1', JSON.stringify(db))
+    } catch {
+      // ignore storage quota errors
+    }
+
     if (!ghUser || !supabase) return
     if (skipNextRemoteSaveRef.current) {
       skipNextRemoteSaveRef.current = false
@@ -262,6 +272,15 @@ export default function App() {
         .then(() => {
           setSyncState('synced')
           setSyncError('')
+          // Automatically save a versioned cloud backup snapshot (throttled to 30s to avoid duplicates)
+          const nowMs = Date.now()
+          if (nowMs - lastBackupAtRef.current > 30_000) {
+            lastBackupAtRef.current = nowMs
+            const latestMsg = db.activity[0]?.message || `Otomatik yedek (${db.items.length} çalışma)`
+            void saveBackupSnapshot(db, actorName, latestMsg).catch(() => {
+              // Silent if tracker_backups table isn't created yet
+            })
+          }
         })
         .catch((err) => {
           setSyncState('error')
@@ -496,6 +515,7 @@ export default function App() {
           setEditingItem(null)
           setCreateOpen(true)
         }}
+        onOpenBackup={() => setBackupOpen(true)}
         onSignOut={() => void handleSignOut()}
         ghUser={ghUser}
         syncState={syncState}
@@ -1303,7 +1323,7 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Modal */}
+      {/* Modals */}
       <CreateItemModal
         open={createOpen}
         initialItem={editingItem}
@@ -1313,6 +1333,36 @@ export default function App() {
           setEditingItem(null)
         }}
         onSave={handleSaveItem}
+      />
+
+      <BackupModal
+        open={backupOpen}
+        onClose={() => setBackupOpen(false)}
+        db={db}
+        actorName={actorName}
+        onRestoreDb={(nextDb, label) => {
+          const now = new Date().toISOString()
+          const restored: TrackerDatabase = {
+            ...nextDb,
+            updatedAt: now,
+            updatedBy: actorName,
+            activity: [
+              {
+                id: uid('act'),
+                itemId: nextDb.items[0]?.id ?? 'system',
+                itemTitle: 'Yedek Geri Yükleme',
+                type: 'status_changed' as const,
+                message: label,
+                actor: actorName,
+                timestamp: now,
+              },
+              ...(nextDb.activity ?? []),
+            ].slice(0, 150),
+          }
+          setSelectedItemId(null)
+          setDb(restored)
+          void saveBackupSnapshot(restored, actorName, `Geri yükleme öncesi/sonrası: ${label}`).catch(() => {})
+        }}
       />
     </div>
   )

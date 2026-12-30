@@ -80,6 +80,37 @@ create policy "takip_docs_delete"
   to authenticated
   using (bucket_id = 'takip-docs');
 
+-- Otomatik yedekleme ve tek tıkla geri yükleme tablosu
+create table if not exists public.tracker_backups (
+  id uuid primary key default gen_random_uuid(),
+  data jsonb not null,
+  summary text not null default '',
+  created_by text not null default '',
+  created_at timestamptz not null default now()
+);
+
+grant select, insert, delete on public.tracker_backups to authenticated;
+
+alter table public.tracker_backups enable row level security;
+
+drop policy if exists "tracker_backups_select" on public.tracker_backups;
+create policy "tracker_backups_select"
+  on public.tracker_backups for select
+  to authenticated
+  using (true);
+
+drop policy if exists "tracker_backups_insert" on public.tracker_backups;
+create policy "tracker_backups_insert"
+  on public.tracker_backups for insert
+  to authenticated
+  with check (true);
+
+drop policy if exists "tracker_backups_delete" on public.tracker_backups;
+create policy "tracker_backups_delete"
+  on public.tracker_backups for delete
+  to authenticated
+  using (true);
+
 -- (İsteğe Bağlı Güvenlik) İkiniz bir kez giriş yaptıktan sonra sadece 2 kullanıcıya
 -- kilitlemek isterseniz Authentication > Users tablosundan UUID'lerinizi kopyalayıp
 -- yukarıdaki policy USING/WITH CHECK ifadelerine şunu ekleyebilirsiniz:
