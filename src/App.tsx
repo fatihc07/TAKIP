@@ -56,6 +56,80 @@ function stampBranchCompletion(branch: Branch, now: string, actor: string): Bran
   }
 }
 
+const OLD_TEMPLATE_NAMES = new Set([
+  'Literatür Taraması',
+  'Literatür & Araştırma Sorusu',
+  'Veri & Yöntem Tasarımı',
+  'Materyal ve Metot',
+  'Deneyler & Bulgular',
+  'Yazım & Taslak',
+  'Yazım',
+  'Gönderim & Hakem Süreci',
+])
+
+function migrateExistingPaperBranches(db: TrackerDatabase): { db: TrackerDatabase; changed: boolean } {
+  let changed = false
+  const nextItems = db.items.map((item) => {
+    if (item.type !== 'makale') return item
+    const core = item.branches.filter((b) => !b.isRevision)
+    const revisions = item.branches.filter((b) => b.isRevision)
+    const looksLikeOldTemplate = core.some((b) => OLD_TEMPLATE_NAMES.has(b.title))
+    if (!looksLikeOldTemplate) return item
+
+    let nextCore = [...core]
+    if (nextCore.length === 4) {
+      // 4-branch earlier template: insert "Sonuç" at index 3 so 5th remains submission
+      const hasSonuc = nextCore.some((b) => b.title === 'Sonuç')
+      if (!hasSonuc) {
+        changed = true
+        nextCore = [
+          nextCore[0],
+          { ...nextCore[1], title: 'Materyal Metot' },
+          { ...nextCore[2], title: 'Deneyler ve Tartışma' },
+          {
+            id: uid('br'),
+            title: 'Sonuç',
+            description: 'Sonuç bölümü, özet, kaynakça ve taslak bütünlük kontrolü.',
+            owner: 'Ortak',
+            tasks: [
+              { id: uid('tk'), title: 'Sonuç ve sınırlılıklar bölümünün yazımı', done: false, owner: 'Ortak', priority: 'yuksek', subTasks: [], attachments: [] },
+              { id: uid('tk'), title: 'Özet (Abstract), başlık ve kaynakça kontrolü', done: false, owner: 'Ortak', priority: 'normal', subTasks: [], attachments: [] },
+              { id: uid('tk'), title: 'Son taslak okuması ve düzeltmeler', done: false, owner: 'Ortak', priority: 'kritik', subTasks: [], attachments: [] },
+            ],
+          },
+          nextCore[3],
+        ]
+      }
+    } else if (nextCore.length >= 5) {
+      // Ensure 2nd = Materyal Metot, 3rd = Deneyler ve Tartışma, 4th = Sonuç; keep 5th untouched
+      const desiredTitles: [number, string][] = [
+        [1, 'Materyal Metot'],
+        [2, 'Deneyler ve Tartışma'],
+        [3, 'Sonuç'],
+      ]
+      for (const [idx, title] of desiredTitles) {
+        if (nextCore[idx] && nextCore[idx].title !== title) {
+          changed = true
+          nextCore[idx] = { ...nextCore[idx], title }
+        }
+      }
+    }
+
+    if (!changed) return item
+    return { ...item, branches: [...nextCore, ...revisions] }
+  })
+
+  if (!changed) return { db, changed: false }
+  return {
+    db: {
+      ...db,
+      items: nextItems,
+      updatedAt: new Date().toISOString(),
+    },
+    changed: true,
+  }
+}
+
 export default function App() {
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
   const [ghUser, setGhUser] = useState<GitHubUser | null>(null)
@@ -135,14 +209,15 @@ export default function App() {
             )
           : [...existingMembers, nextMember]
 
-        const mergedDb: TrackerDatabase = {
+        const rawDb: TrackerDatabase = {
           ...base,
           members: nextMembers,
         }
-        if (alreadyIn) {
+        const migrated = migrateExistingPaperBranches(rawDb)
+        if (alreadyIn && !migrated.changed) {
           skipNextRemoteSaveRef.current = true
         }
-        setDb(mergedDb)
+        setDb(migrated.db)
         setSyncState('synced')
       })
       .catch((err) => {
