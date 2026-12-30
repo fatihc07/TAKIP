@@ -21,6 +21,17 @@ export interface SubTask {
   completedBy?: string
 }
 
+export interface WordAttachment {
+  id: string
+  name: string
+  size: number
+  storagePath: string
+  url: string
+  uploadedAt: string
+  uploadedBy: string
+  versionNumber: number
+}
+
 export interface TaskItem {
   id: string
   title: string
@@ -32,6 +43,7 @@ export interface TaskItem {
   owner: OwnerRole
   priority: Priority
   subTasks: SubTask[]
+  attachments?: WordAttachment[]
 }
 
 export interface Branch {

@@ -1,5 +1,6 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
-import type { GitHubUser, TrackerDatabase } from '../types'
+import type { GitHubUser, TrackerDatabase, WordAttachment } from '../types'
+import { uid } from '../utils/metrics'
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || ''
 const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || ''
@@ -120,4 +121,62 @@ export function subscribeSharedWorkspace(
   return () => {
     void supabase.removeChannel(channel)
   }
+}
+
+export const WORD_BUCKET = 'takip-docs'
+
+function sanitizeFileName(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/_+/g, '_')
+    .slice(0, 120)
+}
+
+export async function uploadWordFile(params: {
+  file: File
+  itemId: string
+  taskId: string
+  actorLogin: string
+  versionNumber: number
+}): Promise<WordAttachment> {
+  if (!supabase) {
+    throw new Error('Supabase bağlantısı aktif değil.')
+  }
+  const safeName = sanitizeFileName(params.file.name)
+  const storagePath = `${params.itemId}/${params.taskId}/v${params.versionNumber}_${Date.now()}_${safeName}`
+
+  const { error } = await supabase.storage
+    .from(WORD_BUCKET)
+    .upload(storagePath, params.file, {
+      upsert: true,
+      contentType:
+        params.file.type ||
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    })
+
+  if (error) {
+    throw new Error(
+      `Dosya yüklenemedi: ${error.message}. (Supabase'de "${WORD_BUCKET}" bucket'ının oluşturulduğundan emin olun.)`
+    )
+  }
+
+  const { data: pubData } = supabase.storage.from(WORD_BUCKET).getPublicUrl(storagePath)
+
+  return {
+    id: uid('doc'),
+    name: params.file.name,
+    size: params.file.size,
+    storagePath,
+    url: pubData.publicUrl,
+    uploadedAt: new Date().toISOString(),
+    uploadedBy: params.actorLogin,
+    versionNumber: params.versionNumber,
+  }
+}
+
+export async function deleteWordFile(storagePath: string): Promise<void> {
+  if (!supabase) return
+  await supabase.storage.from(WORD_BUCKET).remove([storagePath])
 }

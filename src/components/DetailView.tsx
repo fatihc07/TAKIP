@@ -8,10 +8,13 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Download,
   ExternalLink,
   FileText,
+  FileUp,
   FolderKanban,
   GitBranch,
+  Loader2,
   Lock,
   MessageSquareText,
   Pencil,
@@ -21,13 +24,14 @@ import {
   Trash2,
   User,
 } from 'lucide-react'
-import type { ItemStatus, MemberInfo, OwnerRole, Priority, TaskItem, TrackedItem } from '../types'
+import type { ItemStatus, MemberInfo, OwnerRole, Priority, TaskItem, TrackedItem, WordAttachment } from '../types'
 import {
   calcBranchProgress,
   calcItemProgress,
   daysRemaining,
   formatDateTimeTR,
   formatDateTR,
+  formatFileSize,
   todayISO,
 } from '../utils/metrics'
 
@@ -53,6 +57,9 @@ interface DetailViewProps {
   onAddSubTask: (branchId: string, taskId: string, title: string) => void
   onToggleSubTask: (branchId: string, taskId: string, subTaskId: string) => void
   onDeleteSubTask: (branchId: string, taskId: string, subTaskId: string) => void
+  // Word file attachments per task
+  onUploadTaskWord: (branchId: string, taskId: string, file: File) => Promise<void>
+  onDeleteTaskWord: (branchId: string, taskId: string, attachment: WordAttachment) => Promise<void>
   // Needs
   onAddNeed: (text: string, owner: OwnerRole) => void
   onToggleNeed: (needId: string) => void
@@ -102,6 +109,8 @@ export function DetailView({
   onAddSubTask,
   onToggleSubTask,
   onDeleteSubTask,
+  onUploadTaskWord,
+  onDeleteTaskWord,
   onAddNeed,
   onToggleNeed,
   onDeleteNeed,
@@ -142,6 +151,8 @@ export function DetailView({
   const [taskPriorities, setTaskPriorities] = useState<Record<string, Priority>>({})
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
   const [subTaskInputs, setSubTaskInputs] = useState<Record<string, string>>({})
+  const [uploadingTaskId, setUploadingTaskId] = useState<string | null>(null)
+  const [uploadError, setUploadError] = useState('')
 
   const [needText, setNeedText] = useState('')
   const [needOwner, setNeedOwner] = useState<OwnerRole>(actorName)
@@ -160,6 +171,36 @@ export function DetailView({
   const [revisionTitle, setRevisionTitle] = useState(`Revizyon #${(journal?.round ?? 1)}`)
   const [responseNote, setResponseNote] = useState('')
   const [responseDate, setResponseDate] = useState(todayISO())
+
+  const handleWordFilePick = async (branchId: string, taskId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setUploadError('')
+    setUploadingTaskId(taskId)
+    try {
+      await onUploadTaskWord(branchId, taskId, file)
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Word dosyası yüklenemedi.')
+    } finally {
+      setUploadingTaskId(null)
+    }
+  }
+
+  // Collect all Word versions across the paper/project chronologically (newest first)
+  const allWordVersions = item.branches
+    .flatMap((b) =>
+      b.tasks.flatMap((t) =>
+        (t.attachments ?? []).map((att) => ({
+          ...att,
+          branchId: b.id,
+          branchTitle: b.title,
+          taskId: t.id,
+          taskTitle: t.title,
+        }))
+      )
+    )
+    .sort((a, b) => b.versionNumber - a.versionNumber || b.uploadedAt.localeCompare(a.uploadedAt))
 
   const submitBranch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -730,6 +771,23 @@ export function DetailView({
         </form>
       )}
 
+      {/* Upload error alert */}
+      {uploadError && (
+        <div className="rounded-[12px] border border-[#ffa16c]/40 bg-[#ffa16c]/10 px-4 py-2.5 text-[12px] text-[#ffa16c] flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {uploadError}
+          </span>
+          <button
+            type="button"
+            onClick={() => setUploadError('')}
+            className="text-[11px] underline cursor-pointer shrink-0"
+          >
+            Kapat
+          </button>
+        </div>
+      )}
+
       {/* Branches List */}
       <div className="space-y-4">
         {item.branches.length === 0 ? (
@@ -922,6 +980,62 @@ export function DetailView({
                                   )}
                                 </div>
 
+                                {/* Uploaded Word files for this task */}
+                                {task.attachments && task.attachments.length > 0 && (
+                                  <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {task.attachments.map((att) => {
+                                      const canDeleteDoc =
+                                        !att.uploadedBy ||
+                                        att.uploadedBy.toLowerCase() === actorName.toLowerCase()
+                                      return (
+                                        <span
+                                          key={att.id}
+                                          className="fey-pill inline-flex items-center gap-1.5 border border-[#479ffa]/30 bg-[#479ffa]/10 pl-2.5 pr-1.5 py-1 text-[10.5px] text-[#e6e6e6]"
+                                        >
+                                          <span className="font-tnum font-semibold text-[#479ffa]">
+                                            v{att.versionNumber}
+                                          </span>
+                                          <a
+                                            href={att.url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="hover:underline max-w-[180px] truncate"
+                                            title={`${att.name} · ${formatFileSize(att.size)} · @${att.uploadedBy}`}
+                                          >
+                                            {att.name}
+                                          </a>
+                                          <span className="text-[#868f97] font-tnum hidden sm:inline">
+                                            · {formatDateTR(att.uploadedAt, true)} · @{att.uploadedBy}
+                                          </span>
+                                          <a
+                                            href={att.url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="text-[#479ffa] hover:text-white p-0.5"
+                                            title="İndir"
+                                          >
+                                            <Download className="h-3 w-3" />
+                                          </a>
+                                          {canDeleteDoc && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                if (window.confirm(`"${att.name}" dosyasını silmek istediğine emin misin?`)) {
+                                                  void onDeleteTaskWord(branch.id, task.id, att)
+                                                }
+                                              }}
+                                              className="text-[#868f97] hover:text-[#ffa16c] p-0.5 cursor-pointer"
+                                              title="Dosyayı sil"
+                                            >
+                                              <Trash2 className="h-2.5 w-2.5" />
+                                            </button>
+                                          )}
+                                        </span>
+                                      )
+                                    })}
+                                  </div>
+                                )}
+
                                 {/* Sub-tasks expanded */}
                                 {isExpanded && (
                                   <div className="mt-3 pl-3 border-l border-white/10 space-y-2">
@@ -1007,6 +1121,25 @@ export function DetailView({
 
                               {/* Task actions */}
                               <div className="flex items-center gap-1.5 shrink-0">
+                                <label
+                                  className={`fey-pill inline-flex items-center gap-1 border border-white/[0.1] bg-[#131313] px-2 py-0.5 text-[10px] text-[#cccccc] hover:border-[#479ffa]/50 hover:text-white cursor-pointer transition ${
+                                    uploadingTaskId === task.id ? 'opacity-60 pointer-events-none' : ''
+                                  }`}
+                                  title="Bu adıma güncel Word (.docx / .doc) dosyası yükle"
+                                >
+                                  {uploadingTaskId === task.id ? (
+                                    <Loader2 className="h-2.5 w-2.5 animate-spin text-[#479ffa]" />
+                                  ) : (
+                                    <FileUp className="h-2.5 w-2.5 text-[#479ffa]" />
+                                  )}
+                                  <span className="hidden sm:inline">Word</span>
+                                  <input
+                                    type="file"
+                                    accept=".doc,.docx,.odt,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                    className="hidden"
+                                    onChange={(e) => void handleWordFilePick(branch.id, task.id, e)}
+                                  />
+                                </label>
                                 <button
                                   onClick={() => setExpandedTaskId(isExpanded ? null : task.id)}
                                   className="fey-pill px-2 py-0.5 text-[10px] text-[#6f7780] hover:text-white cursor-pointer"
@@ -1014,13 +1147,15 @@ export function DetailView({
                                 >
                                   {isExpanded ? 'Kapat' : '+ Alt'}
                                 </button>
-                                <button
-                                  onClick={() => onDeleteTask(branch.id, task.id)}
-                                  className="text-[#525252] hover:text-[#ffa16c] cursor-pointer p-1"
-                                  title="Görevi sil"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
+                                {!taskLocked && (
+                                  <button
+                                    onClick={() => onDeleteTask(branch.id, task.id)}
+                                    className="text-[#525252] hover:text-[#ffa16c] cursor-pointer p-1"
+                                    title="Görevi sil"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -1089,6 +1224,84 @@ export function DetailView({
           })
         )}
       </div>
+
+      {/* Word Dosyası Sürüm Geçmişi (Güncel -> Eski) */}
+      {item.type === 'makale' && (
+        <section className="fey-card p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-[#479ffa]" />
+              <h2 className="fey-heading text-[16px] text-white">Word Dosyası Sürümleri</h2>
+              <span className="fey-pill bg-white/[0.06] px-2 py-0.5 text-[10px] font-tnum text-[#868f97]">
+                {allWordVersions.length} sürüm
+              </span>
+            </div>
+            <span className="text-[11px] text-[#6f7780]">
+              Her görev satırındaki <strong>Word</strong> butonundan yeni sürüm yükleyebilirsin.
+            </span>
+          </div>
+
+          {allWordVersions.length === 0 ? (
+            <div className="rounded-[10px] border border-white/[0.06] bg-[#131313] px-4 py-5 text-center text-[12px] text-[#868f97]">
+              Henüz Word dosyası yüklenmedi. Yukarıdaki adımları tikledikçe güncel <code className="text-[#cccccc]">.docx</code> sürümünü yükle; en güncel dosya her zaman en üstte görünür.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.06] rounded-[12px] border border-white/[0.08] bg-[#131313] overflow-hidden">
+              {allWordVersions.map((doc, i) => (
+                <div
+                  key={doc.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 hover:bg-white/[0.02] transition"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`fey-pill px-2 py-0.5 text-[10px] font-tnum font-semibold ${
+                          i === 0
+                            ? 'bg-[#4ebe96]/15 text-[#4ebe96] border border-[#4ebe96]/40'
+                            : 'bg-white/[0.06] text-[#868f97]'
+                        }`}
+                      >
+                        v{doc.versionNumber} {i === 0 ? '· Güncel' : ''}
+                      </span>
+                      <a
+                        href={doc.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[13px] font-medium text-white hover:text-[#479ffa] truncate max-w-[320px]"
+                      >
+                        {doc.name}
+                      </a>
+                      <span className="text-[11px] font-tnum text-[#6f7780]">
+                        {formatFileSize(doc.size)}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#868f97]">
+                      <span>{doc.branchTitle}</span>
+                      <span>→</span>
+                      <span className="text-[#cccccc]">{doc.taskTitle}</span>
+                      <span>·</span>
+                      <span className="font-tnum">
+                        {formatDateTimeTR(doc.uploadedAt)} · @{doc.uploadedBy}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <a
+                      href={doc.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="fey-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
+                    >
+                      <Download className="h-3 w-3 text-[#479ffa]" />
+                      İndir
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Dergi Gönderim & Revizyon Süreci (Only for Makale) */}
       {item.type === 'makale' && (

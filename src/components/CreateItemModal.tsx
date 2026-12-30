@@ -195,7 +195,7 @@ export function CreateItemModal({
                     <div className="text-[12.5px] font-medium text-white">Hazır şablon</div>
                     <div className="text-[11px] text-[#868f97] mt-0.5 leading-snug">
                       {type === 'makale'
-                        ? 'Literatür, Materyal ve Metot, Yazım, Gönderim'
+                        ? '5 dal · Literatür, Materyal, Deney, Sonuç, Gönderim'
                         : '5 dal · 16 proje adımı'}
                     </div>
                   </div>

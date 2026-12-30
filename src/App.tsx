@@ -8,6 +8,7 @@ import { Navbar } from './components/Navbar'
 import { TimelineView } from './components/TimelineView'
 import { INITIAL_SEED_DATA, buildTemplateBranches } from './data/seed'
 import {
+  deleteWordFile,
   extractGitHubUser,
   fetchSharedWorkspace,
   isSupabaseConfigured,
@@ -15,6 +16,7 @@ import {
   signOutUser,
   subscribeSharedWorkspace,
   supabase,
+  uploadWordFile,
 } from './services/supabase'
 import type {
   ActiveTab,
@@ -700,6 +702,76 @@ export default function App() {
                 }),
               }))
             }
+            onUploadTaskWord={async (branchId, taskId, file) => {
+              const existingCount = selectedItem.branches.reduce(
+                (sum, b) => sum + b.tasks.reduce((ts, t) => ts + (t.attachments?.length ?? 0), 0),
+                0
+              )
+              const nextVersion = existingCount + 1
+              const attachment = await uploadWordFile({
+                file,
+                itemId: selectedItem.id,
+                taskId,
+                actorLogin: actorName,
+                versionNumber: nextVersion,
+              })
+              const branch = selectedItem.branches.find((b) => b.id === branchId)
+              const task = branch?.tasks.find((t) => t.id === taskId)
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  branches: it.branches.map((b) =>
+                    b.id === branchId
+                      ? {
+                          ...b,
+                          tasks: b.tasks.map((t) =>
+                            t.id === taskId
+                              ? { ...t, attachments: [...(t.attachments ?? []), attachment] }
+                              : t
+                          ),
+                        }
+                      : b
+                  ),
+                }),
+                {
+                  type: 'task_done',
+                  message: `Word v${nextVersion} yüklendi (${attachment.name})${branch && task ? ` · ${branch.title}` : ''}`,
+                }
+              )
+            }}
+            onDeleteTaskWord={async (branchId, taskId, attachment) => {
+              if (
+                attachment.uploadedBy &&
+                attachment.uploadedBy.toLowerCase() !== actorName.toLowerCase()
+              ) {
+                return
+              }
+              await deleteWordFile(attachment.storagePath)
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  branches: it.branches.map((b) =>
+                    b.id === branchId
+                      ? {
+                          ...b,
+                          tasks: b.tasks.map((t) =>
+                            t.id === taskId
+                              ? {
+                                  ...t,
+                                  attachments: (t.attachments ?? []).filter(
+                                    (a) => a.id !== attachment.id
+                                  ),
+                                }
+                              : t
+                          ),
+                        }
+                      : b
+                  ),
+                }),
+                undefined,
+                `Word dosyası silindi: "${attachment.name}"`
+              )
+            }}
             onAddNeed={(text, owner: OwnerRole) =>
               mutateSelectedItem(
                 (it, now) => ({
