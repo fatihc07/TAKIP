@@ -997,9 +997,10 @@ export function DetailView({
                                           </span>
                                           <a
                                             href={att.url}
+                                            download={att.name}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="hover:underline max-w-[180px] truncate"
+                                            className="hover:underline max-w-[220px] truncate"
                                             title={`${att.name} · ${formatFileSize(att.size)} · @${att.uploadedBy}`}
                                           >
                                             {att.name}
@@ -1009,6 +1010,7 @@ export function DetailView({
                                           </span>
                                           <a
                                             href={att.url}
+                                            download={att.name}
                                             target="_blank"
                                             rel="noreferrer"
                                             className="text-[#479ffa] hover:text-white p-0.5"
@@ -1265,9 +1267,10 @@ export function DetailView({
                       </span>
                       <a
                         href={doc.url}
+                        download={doc.name}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[13px] font-medium text-white hover:text-[#479ffa] truncate max-w-[320px]"
+                        className="text-[13px] font-medium text-white hover:text-[#479ffa] truncate max-w-[360px]"
                       >
                         {doc.name}
                       </a>
@@ -1288,6 +1291,7 @@ export function DetailView({
                   <div className="flex items-center gap-2 shrink-0">
                     <a
                       href={doc.url}
+                      download={doc.name}
                       target="_blank"
                       rel="noreferrer"
                       className="fey-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"

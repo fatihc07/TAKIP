@@ -778,6 +778,23 @@ export default function App() {
               }))
             }
             onUploadTaskWord={async (branchId, taskId, file) => {
+              const branchIdx = selectedItem.branches.findIndex((b) => b.id === branchId)
+              const branch = branchIdx >= 0 ? selectedItem.branches[branchIdx] : undefined
+              const taskIdx = branch ? branch.tasks.findIndex((t) => t.id === taskId) : -1
+              const task = branch && taskIdx >= 0 ? branch.tasks[taskIdx] : undefined
+
+              // Build dynamic auto-name: "<Makale Adı> - 01 - 05.docx"
+              const extMatch = file.name.match(/(\.[^.]+)$/)
+              const ext = extMatch ? extMatch[1].toLowerCase() : '.docx'
+              const brNum = String(Math.max(1, branchIdx + 1)).padStart(2, '0')
+              const tkNum = String(Math.max(1, taskIdx + 1)).padStart(2, '0')
+              const taskAttCount = task?.attachments?.length ?? 0
+              const cleanTitle = selectedItem.title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()
+              const displayName =
+                taskAttCount > 0
+                  ? `${cleanTitle} - ${brNum} - ${tkNum} - v${taskAttCount + 1}${ext}`
+                  : `${cleanTitle} - ${brNum} - ${tkNum}${ext}`
+
               const existingCount = selectedItem.branches.reduce(
                 (sum, b) => sum + b.tasks.reduce((ts, t) => ts + (t.attachments?.length ?? 0), 0),
                 0
@@ -785,13 +802,12 @@ export default function App() {
               const nextVersion = existingCount + 1
               const attachment = await uploadWordFile({
                 file,
+                displayName,
                 itemId: selectedItem.id,
                 taskId,
                 actorLogin: actorName,
                 versionNumber: nextVersion,
               })
-              const branch = selectedItem.branches.find((b) => b.id === branchId)
-              const task = branch?.tasks.find((t) => t.id === taskId)
               mutateSelectedItem(
                 (it) => ({
                   ...it,
@@ -810,7 +826,7 @@ export default function App() {
                 }),
                 {
                   type: 'task_done',
-                  message: `Word v${nextVersion} yüklendi (${attachment.name})${branch && task ? ` · ${branch.title}` : ''}`,
+                  message: `Word yüklendi: ${displayName}${branch ? ` · ${branch.title}` : ''}`,
                 }
               )
             }}

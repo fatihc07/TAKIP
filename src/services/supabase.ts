@@ -136,6 +136,7 @@ function sanitizeFileName(name: string): string {
 
 export async function uploadWordFile(params: {
   file: File
+  displayName: string
   itemId: string
   taskId: string
   actorLogin: string
@@ -144,7 +145,7 @@ export async function uploadWordFile(params: {
   if (!supabase) {
     throw new Error('Supabase bağlantısı aktif değil.')
   }
-  const safeName = sanitizeFileName(params.file.name)
+  const safeName = sanitizeFileName(params.displayName)
   const storagePath = `${params.itemId}/${params.taskId}/v${params.versionNumber}_${Date.now()}_${safeName}`
 
   const { error } = await supabase.storage
@@ -166,7 +167,7 @@ export async function uploadWordFile(params: {
 
   return {
     id: uid('doc'),
-    name: params.file.name,
+    name: params.displayName,
     size: params.file.size,
     storagePath,
     url: pubData.publicUrl,
