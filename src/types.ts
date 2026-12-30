@@ -2,9 +2,16 @@ export type ItemType = 'makale' | 'proje'
 
 export type ItemStatus = 'aktif' | 'beklemede' | 'tamamlandi'
 
-export type OwnerRole = 'Sen' | 'Hoca' | 'Ortak'
+export type OwnerRole = string
 
 export type Priority = 'normal' | 'yuksek' | 'kritik'
+
+export interface MemberInfo {
+  login: string
+  name: string | null
+  avatar_url: string
+  lastSeenAt: string
+}
 
 export interface SubTask {
   id: string
@@ -125,6 +132,7 @@ export interface TrackerDatabase {
   version: number
   updatedAt: string
   updatedBy: string
+  members?: MemberInfo[]
   items: TrackedItem[]
   activity: ActivityEvent[]
 }

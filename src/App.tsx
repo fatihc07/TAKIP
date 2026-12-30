@@ -23,6 +23,7 @@ import type {
   GitHubUser,
   ItemStatus,
   ItemType,
+  MemberInfo,
   OwnerRole,
   Priority,
   TrackedItem,
@@ -113,10 +114,33 @@ export default function App() {
     fetchSharedWorkspace()
       .then((remote) => {
         if (!active) return
-        if (remote && Array.isArray(remote.items)) {
-          skipNextRemoteSaveRef.current = true
-          setDb(remote)
+        const base: TrackerDatabase =
+          remote && Array.isArray(remote.items) ? remote : INITIAL_SEED_DATA
+        const existingMembers: MemberInfo[] = Array.isArray(base.members) ? base.members : []
+        const alreadyIn = existingMembers.some(
+          (m) => m.login.toLowerCase() === ghUser.login.toLowerCase()
+        )
+        const now = new Date().toISOString()
+        const nextMember: MemberInfo = {
+          login: ghUser.login,
+          name: ghUser.name,
+          avatar_url: ghUser.avatar_url,
+          lastSeenAt: now,
         }
+        const nextMembers = alreadyIn
+          ? existingMembers.map((m) =>
+              m.login.toLowerCase() === ghUser.login.toLowerCase() ? nextMember : m
+            )
+          : [...existingMembers, nextMember]
+
+        const mergedDb: TrackerDatabase = {
+          ...base,
+          members: nextMembers,
+        }
+        if (alreadyIn) {
+          skipNextRemoteSaveRef.current = true
+        }
+        setDb(mergedDb)
         setSyncState('synced')
       })
       .catch((err) => {
@@ -401,6 +425,7 @@ export default function App() {
           <DetailView
             item={selectedItem}
             actorName={actorName}
+            members={db.members ?? []}
             onBack={() => setSelectedItemId(null)}
             onEditItem={() => {
               setEditingItem(selectedItem)
@@ -467,6 +492,14 @@ export default function App() {
             onToggleTask={(branchId, taskId) => {
               const branch = selectedItem.branches.find((b) => b.id === branchId)
               const task = branch?.tasks.find((t) => t.id === taskId)
+              // Prevent toggling another user's completed tick
+              if (
+                task?.done &&
+                task.completedBy &&
+                task.completedBy.toLowerCase() !== actorName.toLowerCase()
+              ) {
+                return
+              }
               const nextDone = !(task?.done ?? false)
               mutateSelectedItem(
                 (it, now) => ({
@@ -530,6 +563,14 @@ export default function App() {
               const branch = selectedItem.branches.find((b) => b.id === branchId)
               const task = branch?.tasks.find((t) => t.id === taskId)
               const sub = task?.subTasks.find((s) => s.id === subTaskId)
+              // Prevent toggling another user's completed sub-task tick
+              if (
+                sub?.done &&
+                sub.completedBy &&
+                sub.completedBy.toLowerCase() !== actorName.toLowerCase()
+              ) {
+                return
+              }
               const nextDone = !(sub?.done ?? false)
               mutateSelectedItem(
                 (it, now) => ({
@@ -598,6 +639,14 @@ export default function App() {
             }
             onToggleNeed={(needId) => {
               const target = selectedItem.needs.find((n) => n.id === needId)
+              // Prevent toggling another user's resolved need tick
+              if (
+                target?.resolved &&
+                target.resolvedBy &&
+                target.resolvedBy.toLowerCase() !== actorName.toLowerCase()
+              ) {
+                return
+              }
               const nextResolved = !(target?.resolved ?? false)
               mutateSelectedItem(
                 (it, now) => ({

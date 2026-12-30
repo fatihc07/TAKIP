@@ -12,6 +12,7 @@ import {
   FileText,
   FolderKanban,
   GitBranch,
+  Lock,
   MessageSquareText,
   Pencil,
   Plus,
@@ -20,7 +21,7 @@ import {
   Trash2,
   User,
 } from 'lucide-react'
-import type { ItemStatus, OwnerRole, Priority, TaskItem, TrackedItem } from '../types'
+import type { ItemStatus, MemberInfo, OwnerRole, Priority, TaskItem, TrackedItem } from '../types'
 import {
   calcBranchProgress,
   calcItemProgress,
@@ -33,6 +34,7 @@ import {
 interface DetailViewProps {
   item: TrackedItem
   actorName: string
+  members: MemberInfo[]
   onBack: () => void
   onEditItem: () => void
   onDeleteItem: () => void
@@ -70,10 +72,20 @@ const PRIORITY_DOT: Record<Priority, string> = {
   kritik: 'bg-[#ffa16c]',
 }
 
-const OWNER_OPTIONS: OwnerRole[] = ['Sen', 'Hoca', 'Ortak']
+function formatOwnerLabel(owner: string): string {
+  if (!owner || owner === 'Ortak') return 'Ortak'
+  return owner.startsWith('@') ? owner : `@${owner}`
+}
+
+function isLockedByOther(done: boolean, completedBy: string | undefined, actorName: string): boolean {
+  if (!done || !completedBy) return false
+  return completedBy.toLowerCase() !== actorName.toLowerCase()
+}
 
 export function DetailView({
   item,
+  actorName,
+  members,
   onBack,
   onEditItem,
   onDeleteItem,
@@ -104,6 +116,15 @@ export function DetailView({
   const allBranchesDone = progress.total > 0 && progress.done === progress.total
   const journal = item.journal
 
+  // Build live owner list from real GitHub members (no hardcoded "Sen" / "Hoca")
+  const ownerOptions: string[] = Array.from(
+    new Set([
+      actorName,
+      ...members.map((m) => m.login),
+      'Ortak',
+    ])
+  ).filter(Boolean)
+
   // Local UI state for quick forms
   const [editingFocus, setEditingFocus] = useState(false)
   const [focusDraft, setFocusDraft] = useState(item.currentFocus)
@@ -120,7 +141,7 @@ export function DetailView({
   const [subTaskInputs, setSubTaskInputs] = useState<Record<string, string>>({})
 
   const [needText, setNeedText] = useState('')
-  const [needOwner, setNeedOwner] = useState<OwnerRole>('Hoca')
+  const [needOwner, setNeedOwner] = useState<OwnerRole>(actorName)
 
   const [showNoteForm, setShowNoteForm] = useState(false)
   const [noteTopic, setNoteTopic] = useState('')
@@ -153,7 +174,7 @@ export function DetailView({
     onAddTask(
       branchId,
       val,
-      taskOwners[branchId] ?? 'Sen',
+      taskOwners[branchId] ?? actorName,
       taskPriorities[branchId] ?? 'normal'
     )
     setTaskInputs((prev) => ({ ...prev, [branchId]: '' }))
@@ -422,48 +443,68 @@ export function DetailView({
                 Şu an bekleyen bir ihtiyaç veya engel yok.
               </p>
             ) : (
-              item.needs.map((need) => (
-                <div
-                  key={need.id}
-                  className="group flex items-start justify-between gap-2.5 rounded-[10px] border border-white/[0.06] bg-[#131313] px-3 py-2.5"
-                >
-                  <button
-                    onClick={() => onToggleNeed(need.id)}
-                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition cursor-pointer ${
-                      need.resolved
-                        ? 'border-[#4ebe96] bg-[#4ebe96] text-[#0b0b0b]'
-                        : 'border-[#525252] hover:border-[#ffa16c]'
-                    }`}
+              item.needs.map((need) => {
+                const locked = isLockedByOther(need.resolved, need.resolvedBy, actorName)
+                return (
+                  <div
+                    key={need.id}
+                    className="group flex items-start justify-between gap-2.5 rounded-[10px] border border-white/[0.06] bg-[#131313] px-3 py-2.5"
                   >
-                    {need.resolved && <Check className="h-2.5 w-2.5 stroke-[3]" />}
-                  </button>
-                  <div className="flex-1 min-w-0">
-                    <p
-                      className={`text-[12.5px] leading-snug ${
-                        need.resolved ? 'line-through text-[#6f7780]' : 'text-[#e6e6e6]'
+                    <button
+                      onClick={() => !locked && onToggleNeed(need.id)}
+                      disabled={locked}
+                      title={
+                        locked
+                          ? `@${need.resolvedBy} tarafından tamamlandı — değiştirilemez.`
+                          : need.resolved
+                          ? 'Tiki kaldır'
+                          : 'Çözüldü olarak işaretle'
+                      }
+                      className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition ${
+                        locked
+                          ? 'border-[#4ebe96]/70 bg-[#4ebe96]/70 text-[#0b0b0b] cursor-not-allowed'
+                          : need.resolved
+                          ? 'border-[#4ebe96] bg-[#4ebe96] text-[#0b0b0b] cursor-pointer'
+                          : 'border-[#525252] hover:border-[#ffa16c] cursor-pointer'
                       }`}
                     >
-                      {need.text}
-                    </p>
-                    <div className="mt-1 flex items-center gap-2 text-[10px] text-[#868f97]">
-                      <span>{need.owner}</span>
-                      <span>·</span>
-                      <span className="font-tnum">
-                        {need.resolved && need.resolvedAt
-                          ? `Çözüldü: ${formatDateTR(need.resolvedAt, true)}`
-                          : formatDateTR(need.createdAt, true)}
-                      </span>
+                      {need.resolved && (locked ? <Lock className="h-2.5 w-2.5 stroke-[2.5]" /> : <Check className="h-2.5 w-2.5 stroke-[3]" />)}
+                    </button>
+                    <div className="flex-1 min-w-0">
+                      <p
+                        className={`text-[12.5px] leading-snug ${
+                          need.resolved ? 'line-through text-[#6f7780]' : 'text-[#e6e6e6]'
+                        }`}
+                      >
+                        {need.text}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[#868f97]">
+                        <span>{formatOwnerLabel(need.owner)}</span>
+                        <span>·</span>
+                        <span className="font-tnum">
+                          {need.resolved && need.resolvedAt ? (
+                            <span className="text-[#4ebe96]/90">
+                              ✓ {formatDateTR(need.resolvedAt, true)}
+                              {need.resolvedBy ? ` · @${need.resolvedBy}` : ''}
+                            </span>
+                          ) : (
+                            formatDateTR(need.createdAt, true)
+                          )}
+                        </span>
+                      </div>
                     </div>
+                    {!locked && (
+                      <button
+                        onClick={() => onDeleteNeed(need.id)}
+                        className="opacity-0 group-hover:opacity-100 text-[#6f7780] hover:text-[#ffa16c] cursor-pointer transition"
+                        title="Sil"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
-                  <button
-                    onClick={() => onDeleteNeed(need.id)}
-                    className="opacity-0 group-hover:opacity-100 text-[#6f7780] hover:text-[#ffa16c] cursor-pointer transition"
-                    title="Sil"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
 
@@ -480,8 +521,8 @@ export function DetailView({
               onChange={(e) => setNeedOwner(e.target.value as OwnerRole)}
               className="fey-input px-2 py-1.5 text-[11px]"
             >
-              {OWNER_OPTIONS.map((o) => (
-                <option key={o} value={o}>{o}</option>
+              {ownerOptions.map((o) => (
+                <option key={o} value={o}>{formatOwnerLabel(o)}</option>
               ))}
             </select>
             <button
@@ -630,8 +671,8 @@ export function DetailView({
               onChange={(e) => setBranchOwner(e.target.value as OwnerRole)}
               className="fey-input px-3 py-2 text-[13px]"
             >
-              {OWNER_OPTIONS.map((o) => (
-                <option key={o} value={o}>Sorumlu: {o}</option>
+              {ownerOptions.map((o) => (
+                <option key={o} value={o}>Sorumlu: {formatOwnerLabel(o)}</option>
               ))}
             </select>
           </div>
@@ -694,7 +735,7 @@ export function DetailView({
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="fey-heading text-[16px] text-white">{branch.title}</h3>
                         <span className="fey-pill border border-white/[0.08] px-2 py-0.5 text-[10px] text-[#868f97]">
-                          {branch.owner}
+                          {formatOwnerLabel(branch.owner)}
                         </span>
                         {branch.isRevision && (
                           <span className="fey-pill border border-[#ffa16c]/40 bg-[#ffa16c]/10 px-2 py-0.5 text-[10px] text-[#ffa16c]">
@@ -706,6 +747,7 @@ export function DetailView({
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
                             Tamamlandı
                             {branch.completedAt ? ` · ${formatDateTR(branch.completedAt, true)}` : ''}
+                            {branch.completedBy ? ` · @${branch.completedBy}` : ''}
                           </span>
                         )}
                       </div>
@@ -754,20 +796,31 @@ export function DetailView({
                       {branch.tasks.map((task: TaskItem) => {
                         const isExpanded = expandedTaskId === task.id
                         const subDone = task.subTasks.filter((s) => s.done).length
+                        const taskLocked = isLockedByOther(task.done, task.completedBy, actorName)
                         return (
                           <div key={task.id} className="px-5 py-3 hover:bg-white/[0.015] transition">
                             <div className="flex items-start gap-3">
                               {/* Check button */}
                               <button
-                                onClick={() => onToggleTask(branch.id, task.id)}
-                                className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition cursor-pointer ${
-                                  task.done
-                                    ? 'border-[#4ebe96] bg-[#4ebe96] text-[#0b0b0b]'
-                                    : 'border-[#525252] hover:border-white'
+                                onClick={() => !taskLocked && onToggleTask(branch.id, task.id)}
+                                disabled={taskLocked}
+                                title={
+                                  taskLocked
+                                    ? `@${task.completedBy} tarafından tamamlandı — değiştirilemez.`
+                                    : task.done
+                                    ? 'Tik kaldır'
+                                    : 'Tamamlandı olarak işaretle'
+                                }
+                                className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition ${
+                                  taskLocked
+                                    ? 'border-[#4ebe96]/70 bg-[#4ebe96]/70 text-[#0b0b0b] cursor-not-allowed'
+                                    : task.done
+                                    ? 'border-[#4ebe96] bg-[#4ebe96] text-[#0b0b0b] cursor-pointer'
+                                    : 'border-[#525252] hover:border-white cursor-pointer'
                                 }`}
-                                aria-label={task.done ? 'Tik kaldır' : 'Tamamlandı olarak işaretle'}
+                                aria-label={task.done ? 'Tamamlandı' : 'Tamamlandı olarak işaretle'}
                               >
-                                {task.done && <Check className="h-3 w-3 stroke-[3]" />}
+                                {task.done && (taskLocked ? <Lock className="h-2.5 w-2.5 stroke-[2.5]" /> : <Check className="h-3 w-3 stroke-[3]" />)}
                               </button>
 
                               {/* Content */}
@@ -799,16 +852,17 @@ export function DetailView({
 
                                 {/* Meta row */}
                                 <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#868f97]">
-                                  <span>{task.owner}</span>
+                                  <span>{formatOwnerLabel(task.owner)}</span>
                                   {task.dueDate && !task.done && (
                                     <span className="font-tnum inline-flex items-center gap-1">
                                       · Hedef {formatDateTR(task.dueDate, true)}
                                     </span>
                                   )}
-                                  {task.done && task.completedAt && (
-                                    <span className="font-tnum text-[#4ebe96]/95">
-                                      · ✓ {formatDateTR(task.completedAt, true)}
+                                  {task.done && (task.completedAt || task.completedBy) && (
+                                    <span className="font-tnum text-[#4ebe96]/95 inline-flex items-center gap-1">
+                                      · ✓ {task.completedAt ? formatDateTR(task.completedAt, true) : ''}
                                       {task.completedBy ? ` · @${task.completedBy}` : ''}
+                                      {taskLocked && <Lock className="h-2.5 w-2.5 opacity-70" />}
                                     </span>
                                   )}
                                   {task.note && (
@@ -821,43 +875,59 @@ export function DetailView({
                                 {/* Sub-tasks expanded */}
                                 {isExpanded && (
                                   <div className="mt-3 pl-3 border-l border-white/10 space-y-2">
-                                    {task.subTasks.map((sub) => (
-                                      <div
-                                        key={sub.id}
-                                        className="group flex items-center justify-between gap-2 text-[12px]"
-                                      >
-                                        <div className="flex items-center gap-2 min-w-0">
-                                          <button
-                                            onClick={() => onToggleSubTask(branch.id, task.id, sub.id)}
-                                            className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition cursor-pointer ${
-                                              sub.done
-                                                ? 'border-[#4ebe96] bg-[#4ebe96] text-[#0b0b0b]'
-                                                : 'border-[#525252] hover:border-white'
-                                            }`}
-                                          >
-                                            {sub.done && <Check className="h-2.5 w-2.5 stroke-[3]" />}
-                                          </button>
-                                          <span
-                                            className={
-                                              sub.done ? 'line-through text-[#6f7780]' : 'text-[#cccccc]'
-                                            }
-                                          >
-                                            {sub.title}
-                                          </span>
-                                          {sub.done && sub.completedAt && (
-                                            <span className="text-[10px] font-tnum text-[#4ebe96]/85">
-                                              ✓ {formatDateTR(sub.completedAt, true)}
+                                    {task.subTasks.map((sub) => {
+                                      const subLocked = isLockedByOther(sub.done, sub.completedBy, actorName)
+                                      return (
+                                        <div
+                                          key={sub.id}
+                                          className="group flex items-center justify-between gap-2 text-[12px]"
+                                        >
+                                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                            <button
+                                              onClick={() => !subLocked && onToggleSubTask(branch.id, task.id, sub.id)}
+                                              disabled={subLocked}
+                                              title={
+                                                subLocked
+                                                  ? `@${sub.completedBy} tarafından tamamlandı — değiştirilemez.`
+                                                  : sub.done
+                                                  ? 'Tik kaldır'
+                                                  : 'Tamamlandı olarak işaretle'
+                                              }
+                                              className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition ${
+                                                subLocked
+                                                  ? 'border-[#4ebe96]/70 bg-[#4ebe96]/70 text-[#0b0b0b] cursor-not-allowed'
+                                                  : sub.done
+                                                  ? 'border-[#4ebe96] bg-[#4ebe96] text-[#0b0b0b] cursor-pointer'
+                                                  : 'border-[#525252] hover:border-white cursor-pointer'
+                                              }`}
+                                            >
+                                              {sub.done && (subLocked ? <Lock className="h-2 w-2 stroke-[2.5]" /> : <Check className="h-2.5 w-2.5 stroke-[3]" />)}
+                                            </button>
+                                            <span
+                                              className={
+                                                sub.done ? 'line-through text-[#6f7780]' : 'text-[#cccccc]'
+                                              }
+                                            >
+                                              {sub.title}
                                             </span>
+                                            {sub.done && (sub.completedAt || sub.completedBy) && (
+                                              <span className="text-[10px] font-tnum text-[#4ebe96]/85 inline-flex items-center gap-1">
+                                                ✓ {sub.completedAt ? formatDateTR(sub.completedAt, true) : ''}
+                                                {sub.completedBy ? ` · @${sub.completedBy}` : ''}
+                                              </span>
+                                            )}
+                                          </div>
+                                          {!subLocked && (
+                                            <button
+                                              onClick={() => onDeleteSubTask(branch.id, task.id, sub.id)}
+                                              className="opacity-0 group-hover:opacity-100 text-[#6f7780] hover:text-[#ffa16c] cursor-pointer"
+                                            >
+                                              <Trash2 className="h-3 w-3" />
+                                            </button>
                                           )}
                                         </div>
-                                        <button
-                                          onClick={() => onDeleteSubTask(branch.id, task.id, sub.id)}
-                                          className="opacity-0 group-hover:opacity-100 text-[#6f7780] hover:text-[#ffa16c] cursor-pointer"
-                                        >
-                                          <Trash2 className="h-3 w-3" />
-                                        </button>
-                                      </div>
-                                    ))}
+                                      )
+                                    })}
                                     <div className="flex items-center gap-2 pt-1">
                                       <input
                                         type="text"
@@ -927,7 +997,7 @@ export function DetailView({
                         className="flex-1 min-w-[180px] bg-transparent text-[12.5px] text-white placeholder:text-[#6f7780] outline-none"
                       />
                       <select
-                        value={taskOwners[branch.id] ?? 'Sen'}
+                        value={taskOwners[branch.id] ?? actorName}
                         onChange={(e) =>
                           setTaskOwners((prev) => ({
                             ...prev,
@@ -936,8 +1006,8 @@ export function DetailView({
                         }
                         className="fey-input px-2 py-1 text-[11px]"
                       >
-                        {OWNER_OPTIONS.map((o) => (
-                          <option key={o} value={o}>{o}</option>
+                        {ownerOptions.map((o) => (
+                          <option key={o} value={o}>{formatOwnerLabel(o)}</option>
                         ))}
                       </select>
                       <select
