@@ -25,7 +25,14 @@ export function ItemCard({ item, onOpen }: ItemCardProps) {
   const progress = calcItemProgress(item)
   const openNeeds = countOpenNeeds(item)
   const activeBranch = getActiveBranch(item)
-  const statusMeta = STATUS_META[item.status]
+  const statusMeta =
+    item.journal?.status === 'yayinlandi'
+      ? { label: 'Yayınlandı', dot: 'bg-[#4ebe96]', text: 'text-[#4ebe96]' }
+      : item.journal?.status === 'bekleniyor'
+      ? { label: 'Cevap Bekleniyor', dot: 'bg-[#ffa16c]', text: 'text-[#ffa16c]' }
+      : item.journal?.status === 'revizyon'
+      ? { label: 'Revizyonda', dot: 'bg-[#479ffa]', text: 'text-[#479ffa]' }
+      : STATUS_META[item.status]
   const remaining = daysRemaining(item.targetDate)
 
   return (

@@ -83,14 +83,14 @@ export function CreateItemModal({
       id: initialItem?.id,
       type,
       title: title.trim(),
-      summary: summary.trim(),
-      venue: venue.trim(),
-      advisor: advisor.trim(),
-      status,
-      currentFocus: currentFocus.trim(),
-      startDate,
-      targetDate,
-      link: link.trim(),
+      summary: isEditing ? summary.trim() : '',
+      venue: isEditing ? venue.trim() : '',
+      advisor: isEditing ? advisor.trim() : '',
+      status: isEditing ? status : 'aktif',
+      currentFocus: isEditing ? currentFocus.trim() : '',
+      startDate: isEditing ? startDate : todayISO(),
+      targetDate: isEditing ? targetDate : '',
+      link: isEditing ? link.trim() : '',
       templateMode,
     })
     onClose()
@@ -102,16 +102,18 @@ export function CreateItemModal({
       onClick={onClose}
     >
       <div
-        className="fey-card w-full max-w-[580px] p-6 md:p-7 animate-in my-auto"
+        className="fey-card w-full max-w-[500px] p-6 md:p-7 animate-in my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 mb-6">
+        <div className="flex items-start justify-between gap-4 mb-5">
           <div>
-            <h2 className="fey-heading text-[24px] text-white">
+            <h2 className="fey-heading text-[22px] text-white">
               {isEditing ? 'Çalışmayı düzenle.' : 'Yeni çalışma oluştur.'}
             </h2>
-            <p className="text-[13px] text-[#868f97] mt-1">
-              Makale veya proje aç, süreç dallarını hazır şablonla ya da sıfırdan kur.
+            <p className="text-[12.5px] text-[#868f97] mt-1">
+              {isEditing
+                ? 'Çalışma bilgilerini güncelleyebilirsin.'
+                : 'Başlığı gir ve şablonu seç.'}
             </p>
           </div>
           <button
@@ -129,7 +131,7 @@ export function CreateItemModal({
             <button
               type="button"
               onClick={() => setType('makale')}
-              className={`flex items-center justify-center gap-2 rounded-[12px] border px-4 py-3 text-[13px] font-medium transition cursor-pointer ${
+              className={`flex items-center justify-center gap-2 rounded-[12px] border px-4 py-2.5 text-[13px] font-medium transition cursor-pointer ${
                 type === 'makale'
                   ? 'border-[#ffa16c]/60 bg-[#ffa16c]/10 text-white'
                   : 'border-white/[0.08] bg-[#131313] text-[#868f97] hover:text-[#cccccc]'
@@ -141,7 +143,7 @@ export function CreateItemModal({
             <button
               type="button"
               onClick={() => setType('proje')}
-              className={`flex items-center justify-center gap-2 rounded-[12px] border px-4 py-3 text-[13px] font-medium transition cursor-pointer ${
+              className={`flex items-center justify-center gap-2 rounded-[12px] border px-4 py-2.5 text-[13px] font-medium transition cursor-pointer ${
                 type === 'proje'
                   ? 'border-[#479ffa]/60 bg-[#479ffa]/10 text-white'
                   : 'border-white/[0.08] bg-[#131313] text-[#868f97] hover:text-[#cccccc]'
@@ -152,6 +154,7 @@ export function CreateItemModal({
             </button>
           </div>
 
+          {/* Title (required) */}
           <div>
             <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
               Başlık *
@@ -159,6 +162,7 @@ export function CreateItemModal({
             <input
               type="text"
               required
+              autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={
@@ -170,104 +174,11 @@ export function CreateItemModal({
             />
           </div>
 
-          <div>
-            <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
-              Kısa Özet / Amaç
-            </label>
-            <textarea
-              rows={2}
-              value={summary}
-              onChange={(e) => setSummary(e.target.value)}
-              placeholder="Çalışmanın kapsamını ve temel hedefini 1–2 cümleyle yazın..."
-              className="fey-input w-full px-3.5 py-2.5 text-[13px] resize-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
-                Danışman / Hoca
-              </label>
-              <input
-                type="text"
-                value={advisor}
-                onChange={(e) => setAdvisor(e.target.value)}
-                placeholder="Prof. Dr. ..."
-                className="fey-input w-full px-3.5 py-2 text-[13px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
-                {type === 'makale' ? 'Hedef Dergi / Konferans' : 'Destek / Program'}
-              </label>
-              <input
-                type="text"
-                value={venue}
-                onChange={(e) => setVenue(e.target.value)}
-                placeholder={type === 'makale' ? 'IEEE, Elsevier, ULAKBİM...' : 'TÜBİTAK 2209-A, BAP...'}
-                className="fey-input w-full px-3.5 py-2 text-[13px]"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
-                Başlangıç Tarihi
-              </label>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="fey-input w-full px-3.5 py-2 text-[13px] font-tnum"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
-                Hedef / Teslim Tarihi
-              </label>
-              <input
-                type="date"
-                value={targetDate}
-                onChange={(e) => setTargetDate(e.target.value)}
-                className="fey-input w-full px-3.5 py-2 text-[13px] font-tnum"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
-                Durum
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as ItemStatus)}
-                className="fey-input w-full px-3.5 py-2 text-[13px]"
-              >
-                <option value="aktif">Devam Ediyor</option>
-                <option value="beklemede">Beklemede / Onayda</option>
-                <option value="tamamlandi">Tamamlandı</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
-                Bağlantı (Overleaf / Drive / Git)
-              </label>
-              <input
-                type="url"
-                value={link}
-                onChange={(e) => setLink(e.target.value)}
-                placeholder="https://..."
-                className="fey-input w-full px-3.5 py-2 text-[13px]"
-              />
-            </div>
-          </div>
-
+          {/* Template selector on Create */}
           {!isEditing && (
-            <div className="pt-2">
+            <div className="pt-1">
               <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-2">
-                Süreç Dalları Başlangıcı
+                Şablon
               </label>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -281,9 +192,11 @@ export function CreateItemModal({
                 >
                   <Sparkles className={`h-4 w-4 shrink-0 mt-0.5 ${templateMode === 'template' ? 'text-[#4ebe96]' : 'text-[#868f97]'}`} />
                   <div>
-                    <div className="text-[12px] font-medium text-white">Hazır şablon</div>
-                    <div className="text-[11px] text-[#868f97] mt-0.5">
-                      {type === 'makale' ? '5 dal · 21 akademik adım' : '5 dal · 16 proje adımı'}
+                    <div className="text-[12.5px] font-medium text-white">Hazır şablon</div>
+                    <div className="text-[11px] text-[#868f97] mt-0.5 leading-snug">
+                      {type === 'makale'
+                        ? 'Literatür, Materyal ve Metot, Yazım, Gönderim'
+                        : '5 dal · 16 proje adımı'}
                     </div>
                   </div>
                 </button>
@@ -298,14 +211,110 @@ export function CreateItemModal({
                 >
                   <Layers className="h-4 w-4 shrink-0 mt-0.5 text-[#868f97]" />
                   <div>
-                    <div className="text-[12px] font-medium text-white">Boş başlat</div>
-                    <div className="text-[11px] text-[#868f97] mt-0.5">
+                    <div className="text-[12.5px] font-medium text-white">Boş başlat</div>
+                    <div className="text-[11px] text-[#868f97] mt-0.5 leading-snug">
                       Dallarını kendin ekle
                     </div>
                   </div>
                 </button>
               </div>
             </div>
+          )}
+
+          {/* Extra fields only when editing an existing item */}
+          {isEditing && (
+            <>
+              <div>
+                <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
+                  Kısa Özet
+                </label>
+                <textarea
+                  rows={2}
+                  value={summary}
+                  onChange={(e) => setSummary(e.target.value)}
+                  placeholder="Çalışma özeti..."
+                  className="fey-input w-full px-3.5 py-2 text-[13px] resize-none"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
+                    Danışman / Hoca
+                  </label>
+                  <input
+                    type="text"
+                    value={advisor}
+                    onChange={(e) => setAdvisor(e.target.value)}
+                    placeholder="Prof. Dr. ..."
+                    className="fey-input w-full px-3 py-2 text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
+                    {type === 'makale' ? 'Dergi / Konferans' : 'Destek / Program'}
+                  </label>
+                  <input
+                    type="text"
+                    value={venue}
+                    onChange={(e) => setVenue(e.target.value)}
+                    placeholder={type === 'makale' ? 'Dergi adı...' : 'TÜBİTAK...'}
+                    className="fey-input w-full px-3 py-2 text-[13px]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
+                    Başlangıç Tarihi
+                  </label>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="fey-input w-full px-3 py-2 text-[13px] font-tnum"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
+                    Hedef Tarihi
+                  </label>
+                  <input
+                    type="date"
+                    value={targetDate}
+                    onChange={(e) => setTargetDate(e.target.value)}
+                    className="fey-input w-full px-3 py-2 text-[13px] font-tnum"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
+                    Durum
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as ItemStatus)}
+                    className="fey-input w-full px-3 py-2 text-[13px]"
+                  >
+                    <option value="aktif">Devam Ediyor</option>
+                    <option value="beklemede">Beklemede</option>
+                    <option value="tamamlandi">Tamamlandı</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
+                    Bağlantı
+                  </label>
+                  <input
+                    type="url"
+                    value={link}
+                    onChange={(e) => setLink(e.target.value)}
+                    placeholder="https://..."
+                    className="fey-input w-full px-3 py-2 text-[13px]"
+                  />
+                </div>
+              </div>
+            </>
           )}
 
           <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-white/[0.06]">

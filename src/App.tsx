@@ -19,6 +19,7 @@ import {
 import type {
   ActiveTab,
   ActivityEvent,
+  Branch,
   GitHubUser,
   ItemStatus,
   ItemType,
@@ -28,12 +29,29 @@ import type {
   TrackerDatabase,
 } from './types'
 import {
+  calcBranchProgress,
   calcPortfolioProgress,
   countOpenNeeds,
   formatDateTR,
   formatRelativeDate,
   uid,
 } from './utils/metrics'
+
+function stampBranchCompletion(branch: Branch, now: string, actor: string): Branch {
+  const bp = calcBranchProgress(branch)
+  if (bp.total > 0 && bp.done === bp.total) {
+    return {
+      ...branch,
+      completedAt: branch.completedAt ?? now,
+      completedBy: branch.completedBy ?? actor,
+    }
+  }
+  return {
+    ...branch,
+    completedAt: undefined,
+    completedBy: undefined,
+  }
+}
 
 export default function App() {
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
@@ -114,6 +132,11 @@ export default function App() {
         skipNextRemoteSaveRef.current = true
         return nextRemote
       })
+      // If currently opened item was deleted by the other user, return cleanly to list
+      setSelectedItemId((currentId) => {
+        if (!currentId) return null
+        return nextRemote.items.some((i) => i.id === currentId) ? currentId : null
+      })
       setSyncState('synced')
     })
 
@@ -123,7 +146,7 @@ export default function App() {
     }
   }, [ghUser])
 
-  // Persist changes to shared Supabase Postgres workspace (debounced)
+  // Persist changes to shared Supabase Postgres workspace (fast debounce for near-instant sync)
   useEffect(() => {
     if (!ghUser || !supabase) return
     if (skipNextRemoteSaveRef.current) {
@@ -143,7 +166,7 @@ export default function App() {
           setSyncState('error')
           setSyncError(err instanceof Error ? err.message : 'Kaydedilemedi.')
         })
-    }, 350)
+    }, 150)
 
     return () => {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
@@ -176,7 +199,7 @@ export default function App() {
                 timestamp: now,
               },
               ...next.activity,
-            ].slice(0, 120)
+            ].slice(0, 150)
           : next.activity
         return {
           ...next,
@@ -203,7 +226,7 @@ export default function App() {
       if (statusFilter !== 'hepsi' && item.status !== statusFilter) return false
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase()
-        const hay = `${item.title} ${item.summary} ${item.venue} ${item.advisor}`.toLowerCase()
+        const hay = `${item.title} ${item.summary} ${item.venue} ${item.advisor} ${item.journal?.journalName ?? ''}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
@@ -285,6 +308,15 @@ export default function App() {
       branches: buildTemplateBranches(payload.type, payload.templateMode),
       needs: [],
       notes: [],
+      journal:
+        payload.type === 'makale'
+          ? {
+              status: 'hazirlik',
+              journalName: '',
+              round: 0,
+              history: [],
+            }
+          : undefined,
       createdAt: now,
       updatedAt: now,
     }
@@ -417,19 +449,19 @@ export default function App() {
               }))
             }
             onAddTask={(branchId, title, owner: OwnerRole, priority: Priority, dueDate?: string) =>
-              mutateSelectedItem((it) => ({
+              mutateSelectedItem((it, now) => ({
                 ...it,
-                branches: it.branches.map((b) =>
-                  b.id === branchId
-                    ? {
-                        ...b,
-                        tasks: [
-                          ...b.tasks,
-                          { id: uid('tk'), title, owner, priority, dueDate, done: false, subTasks: [] },
-                        ],
-                      }
-                    : b
-                ),
+                branches: it.branches.map((b) => {
+                  if (b.id !== branchId) return b
+                  const nextBranch: Branch = {
+                    ...b,
+                    tasks: [
+                      ...b.tasks,
+                      { id: uid('tk'), title, owner, priority, dueDate, done: false, subTasks: [] },
+                    ],
+                  }
+                  return stampBranchCompletion(nextBranch, now, actorName)
+                }),
               }))
             }
             onToggleTask={(branchId, taskId) => {
@@ -439,23 +471,23 @@ export default function App() {
               mutateSelectedItem(
                 (it, now) => ({
                   ...it,
-                  branches: it.branches.map((b) =>
-                    b.id === branchId
-                      ? {
-                          ...b,
-                          tasks: b.tasks.map((t) =>
-                            t.id === taskId
-                              ? {
-                                  ...t,
-                                  done: nextDone,
-                                  completedAt: nextDone ? now : undefined,
-                                  completedBy: nextDone ? actorName : undefined,
-                                }
-                              : t
-                          ),
-                        }
-                      : b
-                  ),
+                  branches: it.branches.map((b) => {
+                    if (b.id !== branchId) return b
+                    const nextBranch: Branch = {
+                      ...b,
+                      tasks: b.tasks.map((t) =>
+                        t.id === taskId
+                          ? {
+                              ...t,
+                              done: nextDone,
+                              completedAt: nextDone ? now : undefined,
+                              completedBy: nextDone ? actorName : undefined,
+                            }
+                          : t
+                      ),
+                    }
+                    return stampBranchCompletion(nextBranch, now, actorName)
+                  }),
                 }),
                 task
                   ? {
@@ -468,28 +500,30 @@ export default function App() {
               )
             }}
             onDeleteTask={(branchId, taskId) =>
-              mutateSelectedItem((it) => ({
+              mutateSelectedItem((it, now) => ({
                 ...it,
-                branches: it.branches.map((b) =>
-                  b.id === branchId ? { ...b, tasks: b.tasks.filter((t) => t.id !== taskId) } : b
-                ),
+                branches: it.branches.map((b) => {
+                  if (b.id !== branchId) return b
+                  const nextBranch: Branch = { ...b, tasks: b.tasks.filter((t) => t.id !== taskId) }
+                  return stampBranchCompletion(nextBranch, now, actorName)
+                }),
               }))
             }
             onAddSubTask={(branchId, taskId, title) =>
-              mutateSelectedItem((it) => ({
+              mutateSelectedItem((it, now) => ({
                 ...it,
-                branches: it.branches.map((b) =>
-                  b.id === branchId
-                    ? {
-                        ...b,
-                        tasks: b.tasks.map((t) =>
-                          t.id === taskId
-                            ? { ...t, subTasks: [...t.subTasks, { id: uid('st'), title, done: false }] }
-                            : t
-                        ),
-                      }
-                    : b
-                ),
+                branches: it.branches.map((b) => {
+                  if (b.id !== branchId) return b
+                  const nextBranch: Branch = {
+                    ...b,
+                    tasks: b.tasks.map((t) =>
+                      t.id === taskId
+                        ? { ...t, subTasks: [...t.subTasks, { id: uid('st'), title, done: false }] }
+                        : t
+                    ),
+                  }
+                  return stampBranchCompletion(nextBranch, now, actorName)
+                }),
               }))
             }
             onToggleSubTask={(branchId, taskId, subTaskId) => {
@@ -500,30 +534,30 @@ export default function App() {
               mutateSelectedItem(
                 (it, now) => ({
                   ...it,
-                  branches: it.branches.map((b) =>
-                    b.id === branchId
-                      ? {
-                          ...b,
-                          tasks: b.tasks.map((t) =>
-                            t.id === taskId
-                              ? {
-                                  ...t,
-                                  subTasks: t.subTasks.map((s) =>
-                                    s.id === subTaskId
-                                      ? {
-                                          ...s,
-                                          done: nextDone,
-                                          completedAt: nextDone ? now : undefined,
-                                          completedBy: nextDone ? actorName : undefined,
-                                        }
-                                      : s
-                                  ),
-                                }
-                              : t
-                          ),
-                        }
-                      : b
-                  ),
+                  branches: it.branches.map((b) => {
+                    if (b.id !== branchId) return b
+                    const nextBranch: Branch = {
+                      ...b,
+                      tasks: b.tasks.map((t) =>
+                        t.id === taskId
+                          ? {
+                              ...t,
+                              subTasks: t.subTasks.map((s) =>
+                                s.id === subTaskId
+                                  ? {
+                                      ...s,
+                                      done: nextDone,
+                                      completedAt: nextDone ? now : undefined,
+                                      completedBy: nextDone ? actorName : undefined,
+                                    }
+                                  : s
+                              ),
+                            }
+                          : t
+                      ),
+                    }
+                    return stampBranchCompletion(nextBranch, now, actorName)
+                  }),
                 }),
                 sub && nextDone
                   ? {
@@ -534,20 +568,20 @@ export default function App() {
               )
             }}
             onDeleteSubTask={(branchId, taskId, subTaskId) =>
-              mutateSelectedItem((it) => ({
+              mutateSelectedItem((it, now) => ({
                 ...it,
-                branches: it.branches.map((b) =>
-                  b.id === branchId
-                    ? {
-                        ...b,
-                        tasks: b.tasks.map((t) =>
-                          t.id === taskId
-                            ? { ...t, subTasks: t.subTasks.filter((s) => s.id !== subTaskId) }
-                            : t
-                        ),
-                      }
-                    : b
-                ),
+                branches: it.branches.map((b) => {
+                  if (b.id !== branchId) return b
+                  const nextBranch: Branch = {
+                    ...b,
+                    tasks: b.tasks.map((t) =>
+                      t.id === taskId
+                        ? { ...t, subTasks: t.subTasks.filter((s) => s.id !== subTaskId) }
+                        : t
+                    ),
+                  }
+                  return stampBranchCompletion(nextBranch, now, actorName)
+                }),
               }))
             }
             onAddNeed={(text, owner: OwnerRole) =>
@@ -608,6 +642,178 @@ export default function App() {
                 notes: it.notes.filter((n) => n.id !== noteId),
               }))
             }
+            // Journal submission & revision workflow
+            onSubmitToJournal={(journalName, journalInfo, date, isResubmit) => {
+              const dateIso = date.length === 10 ? `${date}T12:00:00.000Z` : date
+              const nextRound = (selectedItem.journal?.round ?? 0) + 1
+              mutateSelectedItem(
+                (it) => {
+                  // Auto-tick every branch, task, and sub-task above!
+                  const completedBranches = it.branches.map((b) => ({
+                    ...b,
+                    completedAt: b.completedAt ?? dateIso,
+                    completedBy: b.completedBy ?? actorName,
+                    tasks: b.tasks.map((t) => ({
+                      ...t,
+                      done: true,
+                      completedAt: t.completedAt ?? dateIso,
+                      completedBy: t.completedBy ?? actorName,
+                      subTasks: t.subTasks.map((s) => ({
+                        ...s,
+                        done: true,
+                        completedAt: s.completedAt ?? dateIso,
+                        completedBy: s.completedBy ?? actorName,
+                      })),
+                    })),
+                  }))
+
+                  const prevHistory = it.journal?.history ?? []
+                  return {
+                    ...it,
+                    venue: journalName,
+                    status: 'beklemede',
+                    currentFocus: `Dergiye gönderildi (${journalName}), cevap bekleniyor.`,
+                    branches: completedBranches,
+                    journal: {
+                      status: 'bekleniyor',
+                      journalName,
+                      journalInfo: journalInfo || it.journal?.journalInfo,
+                      round: nextRound,
+                      submittedAt: date,
+                      history: [
+                        {
+                          id: uid('jev'),
+                          type: isResubmit ? 'tekrar_gonderildi' : 'gonderildi',
+                          journalName,
+                          note: journalInfo || undefined,
+                          round: nextRound,
+                          date,
+                          actor: actorName,
+                        },
+                        ...prevHistory,
+                      ],
+                    },
+                  }
+                },
+                {
+                  type: 'journal_event',
+                  message: `${journalName} dergisine ${isResubmit ? 'tekrar ' : ''}gönderildi (${nextRound}. gönderim).`,
+                }
+              )
+            }}
+            onJournalRevision={(branchTitle, note, date) => {
+              const currentRound = selectedItem.journal?.round ?? 1
+              const currentJournalName = selectedItem.journal?.journalName || selectedItem.venue || 'Dergi'
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  status: 'aktif',
+                  currentFocus: `Revizyon sürecinde: ${branchTitle}`,
+                  branches: [
+                    ...it.branches,
+                    {
+                      id: uid('br'),
+                      title: branchTitle,
+                      description: note || 'Dergi hakem cevabı sonrası eklenen revizyon alt süreci.',
+                      owner: 'Ortak',
+                      isRevision: true,
+                      revisionRound: currentRound,
+                      tasks: [],
+                    },
+                  ],
+                  journal: {
+                    status: 'revizyon',
+                    journalName: currentJournalName,
+                    journalInfo: it.journal?.journalInfo,
+                    round: currentRound,
+                    submittedAt: it.journal?.submittedAt,
+                    history: [
+                      {
+                        id: uid('jev'),
+                        type: 'cevap_revizyon',
+                        journalName: currentJournalName,
+                        note: note || branchTitle,
+                        round: currentRound,
+                        date,
+                        actor: actorName,
+                      },
+                      ...(it.journal?.history ?? []),
+                    ],
+                  },
+                }),
+                {
+                  type: 'journal_event',
+                  message: `${currentJournalName} dergisinden cevap geldi — "${branchTitle}" alt süreci eklendi.`,
+                }
+              )
+            }}
+            onJournalPublished={(note, date) => {
+              const currentRound = selectedItem.journal?.round ?? 1
+              const currentJournalName = selectedItem.journal?.journalName || selectedItem.venue || 'Dergi'
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  status: 'tamamlandi',
+                  currentFocus: `Yayınlandı (${currentJournalName}).`,
+                  journal: {
+                    status: 'yayinlandi',
+                    journalName: currentJournalName,
+                    journalInfo: note || it.journal?.journalInfo,
+                    round: currentRound,
+                    submittedAt: it.journal?.submittedAt,
+                    publishedAt: date,
+                    history: [
+                      {
+                        id: uid('jev'),
+                        type: 'yayinlandi',
+                        journalName: currentJournalName,
+                        note: note || undefined,
+                        round: currentRound,
+                        date,
+                        actor: actorName,
+                      },
+                      ...(it.journal?.history ?? []),
+                    ],
+                  },
+                }),
+                {
+                  type: 'journal_event',
+                  message: `Makale yayınlandı: ${currentJournalName}`,
+                }
+              )
+            }}
+            onJournalRejected={(note, date) => {
+              const currentRound = selectedItem.journal?.round ?? 1
+              const currentJournalName = selectedItem.journal?.journalName || selectedItem.venue || 'Dergi'
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  status: 'aktif',
+                  currentFocus: `Yeni dergiye gönderim için hazırlanıyor.`,
+                  journal: {
+                    status: 'hazirlik',
+                    journalName: '',
+                    round: currentRound,
+                    history: [
+                      {
+                        id: uid('jev'),
+                        type: 'reddedildi',
+                        journalName: currentJournalName,
+                        note: note || undefined,
+                        round: currentRound,
+                        date,
+                        actor: actorName,
+                      },
+                      ...(it.journal?.history ?? []),
+                    ],
+                  },
+                }),
+                {
+                  type: 'journal_event',
+                  message: `${currentJournalName} dergisinden ret cevabı kaydedildi.`,
+                }
+              )
+            }}
           />
         ) : activeTab === 'zaman' ? (
           <TimelineView

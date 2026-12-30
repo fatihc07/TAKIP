@@ -2,10 +2,12 @@ import { useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpenCheck,
   Calendar,
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   ExternalLink,
   FileText,
   FolderKanban,
@@ -13,6 +15,8 @@ import {
   MessageSquareText,
   Pencil,
   Plus,
+  RotateCcw,
+  Send,
   Trash2,
   User,
 } from 'lucide-react'
@@ -53,6 +57,11 @@ interface DetailViewProps {
   // Meeting notes
   onAddNote: (topic: string, decisions: string, date: string) => void
   onDeleteNote: (noteId: string) => void
+  // Journal workflow
+  onSubmitToJournal: (journalName: string, journalInfo: string, date: string, isResubmit: boolean) => void
+  onJournalRevision: (branchTitle: string, note: string, date: string) => void
+  onJournalPublished: (note: string, date: string) => void
+  onJournalRejected: (note: string, date: string) => void
 }
 
 const PRIORITY_DOT: Record<Priority, string> = {
@@ -84,10 +93,16 @@ export function DetailView({
   onDeleteNeed,
   onAddNote,
   onDeleteNote,
+  onSubmitToJournal,
+  onJournalRevision,
+  onJournalPublished,
+  onJournalRejected,
 }: DetailViewProps) {
   const progress = calcItemProgress(item)
   const remaining = daysRemaining(item.targetDate)
   const openNeeds = item.needs.filter((n) => !n.resolved)
+  const allBranchesDone = progress.total > 0 && progress.done === progress.total
+  const journal = item.journal
 
   // Local UI state for quick forms
   const [editingFocus, setEditingFocus] = useState(false)
@@ -111,6 +126,16 @@ export function DetailView({
   const [noteTopic, setNoteTopic] = useState('')
   const [noteDecisions, setNoteDecisions] = useState('')
   const [noteDate, setNoteDate] = useState(todayISO())
+
+  // Journal form states
+  const [journalName, setJournalName] = useState(journal?.journalName ?? item.venue ?? '')
+  const [journalInfo, setJournalInfo] = useState(journal?.journalInfo ?? '')
+  const [journalDate, setJournalDate] = useState(todayISO())
+  const [showResponsePanel, setShowResponsePanel] = useState(false)
+  const [responseAction, setResponseAction] = useState<'revizyon' | 'yayinlandi' | 'reddedildi'>('revizyon')
+  const [revisionTitle, setRevisionTitle] = useState(`Revizyon #${(journal?.round ?? 1)}`)
+  const [responseNote, setResponseNote] = useState('')
+  const [responseDate, setResponseDate] = useState(todayISO())
 
   const submitBranch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -154,6 +179,34 @@ export function DetailView({
   const handleSaveFocus = () => {
     onUpdateCurrentFocus(focusDraft.trim())
     setEditingFocus(false)
+  }
+
+  const handleJournalSubmit = (e: React.FormEvent, isResubmit: boolean) => {
+    e.preventDefault()
+    if (!journalName.trim()) return
+    onSubmitToJournal(journalName.trim(), journalInfo.trim(), journalDate, isResubmit)
+    setJournalDate(todayISO())
+  }
+
+  const handleResponseSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (responseAction === 'revizyon') {
+      onJournalRevision(
+        revisionTitle.trim() || `Revizyon #${journal?.round ?? 1}`,
+        responseNote.trim(),
+        responseDate
+      )
+      setRevisionTitle(`Revizyon #${(journal?.round ?? 1) + 1}`)
+    } else if (responseAction === 'yayinlandi') {
+      onJournalPublished(responseNote.trim(), responseDate)
+    } else {
+      onJournalRejected(responseNote.trim(), responseDate)
+      setJournalName('')
+      setJournalInfo('')
+    }
+    setResponseNote('')
+    setResponseDate(todayISO())
+    setShowResponsePanel(false)
   }
 
   return (
@@ -213,9 +266,19 @@ export function DetailView({
                 )}
                 {item.type === 'makale' ? 'Makale' : 'Proje'}
               </span>
-              {item.venue && (
+              {(journal?.journalName || item.venue) && (
                 <span className="fey-pill border border-white/[0.08] px-2.5 py-1 text-[11px] text-[#868f97]">
-                  {item.venue}
+                  {journal?.journalName || item.venue}
+                </span>
+              )}
+              {journal?.status === 'bekleniyor' && (
+                <span className="fey-pill border border-[#ffa16c]/40 bg-[#ffa16c]/10 px-2.5 py-1 text-[11px] text-[#ffa16c]">
+                  Dergiden cevap bekleniyor
+                </span>
+              )}
+              {journal?.status === 'yayinlandi' && (
+                <span className="fey-pill border border-[#4ebe96]/40 bg-[#4ebe96]/10 px-2.5 py-1 text-[11px] text-[#4ebe96]">
+                  Yayınlandı
                 </span>
               )}
               {item.link && (
@@ -241,10 +304,10 @@ export function DetailView({
             )}
 
             {/* Inline "Şu an neredeyiz?" */}
-            <div className="mt-5 f-well rounded-[12px] border border-white/[0.08] bg-[#131313] p-3.5 max-w-[680px]">
+            <div className="mt-5 rounded-[12px] border border-white/[0.08] bg-[#131313] p-3.5 max-w-[680px]">
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#ffa16c]">
-                  Şu An Neredeyiz?
+                  Güncel Durum Notu
                 </span>
                 {!editingFocus && (
                   <button
@@ -278,7 +341,7 @@ export function DetailView({
                 </div>
               ) : (
                 <p className="text-[13px] text-[#e6e6e6]">
-                  {item.currentFocus || 'Henüz güncel aşama özeti yazılmadı.'}
+                  {item.currentFocus || 'Henüz güncel durum notu yazılmadı.'}
                 </p>
               )}
             </div>
@@ -387,8 +450,8 @@ export function DetailView({
                       <span>·</span>
                       <span className="font-tnum">
                         {need.resolved && need.resolvedAt
-                          ? `Çözüldü: ${formatDateTR(need.resolvedAt)}`
-                          : formatDateTR(need.createdAt)}
+                          ? `Çözüldü: ${formatDateTR(need.resolvedAt, true)}`
+                          : formatDateTR(need.createdAt, true)}
                       </span>
                     </div>
                   </div>
@@ -604,7 +667,7 @@ export function DetailView({
             <GitBranch className="mx-auto h-7 w-7 text-[#525252] mb-2.5" />
             <p className="text-[14px] text-[#cccccc]">Bu çalışmada henüz süreç dalı yok.</p>
             <p className="text-[12px] text-[#868f97] mt-1">
-              "Yeni Dal Ekle" ile aşamaları (Literatür, Deney, Yazım vb.) oluşturup adımlarını tiklemeye başla.
+              "Yeni Dal Ekle" ile aşamaları oluşturup adımlarını tiklemeye başla.
             </p>
           </div>
         ) : (
@@ -625,7 +688,7 @@ export function DetailView({
                       <ChevronDown className="h-4 w-4 text-[#868f97] shrink-0" />
                     )}
                     <span className="font-tnum text-[11px] text-[#525252] shrink-0">
-                      0{idx + 1}
+                      {String(idx + 1).padStart(2, '0')}
                     </span>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -633,9 +696,16 @@ export function DetailView({
                         <span className="fey-pill border border-white/[0.08] px-2 py-0.5 text-[10px] text-[#868f97]">
                           {branch.owner}
                         </span>
+                        {branch.isRevision && (
+                          <span className="fey-pill border border-[#ffa16c]/40 bg-[#ffa16c]/10 px-2 py-0.5 text-[10px] text-[#ffa16c]">
+                            Revizyon Alt Süreci
+                          </span>
+                        )}
                         {isComplete && (
-                          <span className="fey-pill bg-[#4ebe96]/15 px-2 py-0.5 text-[10px] font-medium text-[#4ebe96]">
+                          <span className="fey-pill bg-[#4ebe96]/15 px-2.5 py-0.5 text-[10px] font-medium text-[#4ebe96] font-tnum inline-flex items-center gap-1">
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
                             Tamamlandı
+                            {branch.completedAt ? ` · ${formatDateTR(branch.completedAt, true)}` : ''}
                           </span>
                         )}
                       </div>
@@ -732,12 +802,12 @@ export function DetailView({
                                   <span>{task.owner}</span>
                                   {task.dueDate && !task.done && (
                                     <span className="font-tnum inline-flex items-center gap-1">
-                                      · Hedef {formatDateTR(task.dueDate)}
+                                      · Hedef {formatDateTR(task.dueDate, true)}
                                     </span>
                                   )}
                                   {task.done && task.completedAt && (
-                                    <span className="font-tnum text-[#4ebe96]/90">
-                                      · ✓ {formatDateTR(task.completedAt)}
+                                    <span className="font-tnum text-[#4ebe96]/95">
+                                      · ✓ {formatDateTR(task.completedAt, true)}
                                       {task.completedBy ? ` · @${task.completedBy}` : ''}
                                     </span>
                                   )}
@@ -775,8 +845,8 @@ export function DetailView({
                                             {sub.title}
                                           </span>
                                           {sub.done && sub.completedAt && (
-                                            <span className="text-[10px] font-tnum text-[#4ebe96]/80">
-                                              {formatDateTR(sub.completedAt)}
+                                            <span className="text-[10px] font-tnum text-[#4ebe96]/85">
+                                              ✓ {formatDateTR(sub.completedAt, true)}
                                             </span>
                                           )}
                                         </div>
@@ -899,6 +969,346 @@ export function DetailView({
           })
         )}
       </div>
+
+      {/* Dergi Gönderim & Revizyon Süreci (Only for Makale) */}
+      {item.type === 'makale' && (
+        <section className="fey-card p-6 space-y-5 border-white/[0.12]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <BookOpenCheck
+                className={`h-5 w-5 ${
+                  journal?.status === 'yayinlandi'
+                    ? 'text-[#4ebe96]'
+                    : journal?.status === 'bekleniyor'
+                    ? 'text-[#ffa16c]'
+                    : 'text-[#479ffa]'
+                }`}
+              />
+              <div>
+                <h2 className="fey-heading text-[18px] text-white">Dergi Gönderim Süreci</h2>
+                <p className="text-[12px] text-[#868f97]">
+                  {journal?.status === 'bekleniyor'
+                    ? `Dergiye gönderildi, cevap bekleniyor (${journal.round}. gönderim).`
+                    : journal?.status === 'revizyon'
+                    ? `Revizyon alt süreci açık — tamamlayınca tekrar gönderebilirsin.`
+                    : journal?.status === 'yayinlandi'
+                    ? `Makale yayınlandı.`
+                    : allBranchesDone
+                    ? 'Tüm adımlar tamamlandı — dergi bilgilerini girip gönderildi olarak işaretleyebilirsin.'
+                    : 'Tüm aşamalar bittiğinde veya hazır olduğunda dergi bilgilerini girip gönderildi işaretleyebilirsin.'}
+                </p>
+              </div>
+            </div>
+
+            {journal?.status === 'bekleniyor' && (
+              <span className="fey-pill inline-flex items-center gap-1.5 border border-[#ffa16c]/40 bg-[#ffa16c]/10 px-3 py-1 text-[11px] font-medium text-[#ffa16c]">
+                <Clock className="h-3 w-3" />
+                Cevap Bekleniyor
+              </span>
+            )}
+            {journal?.status === 'yayinlandi' && (
+              <span className="fey-pill inline-flex items-center gap-1.5 border border-[#4ebe96]/40 bg-[#4ebe96]/15 px-3 py-1 text-[11px] font-medium text-[#4ebe96]">
+                <Check className="h-3 w-3 stroke-[3]" />
+                Yayınlandı
+                {journal.publishedAt ? ` · ${formatDateTR(journal.publishedAt, true)}` : ''}
+              </span>
+            )}
+          </div>
+
+          {/* State 1: Hazırlık (Initial submission) */}
+          {(!journal || journal.status === 'hazirlik') && (
+            <form
+              onSubmit={(e) => handleJournalSubmit(e, false)}
+              className="rounded-[12px] border border-white/[0.08] bg-[#131313] p-4 space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1">
+                    Dergi Adı *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={journalName}
+                    onChange={(e) => setJournalName(e.target.value)}
+                    placeholder="Örn: IEEE Access, Applied Sciences..."
+                    className="fey-input w-full px-3.5 py-2 text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1">
+                    Gönderim Tarihi
+                  </label>
+                  <input
+                    type="date"
+                    value={journalDate}
+                    onChange={(e) => setJournalDate(e.target.value)}
+                    className="fey-input w-full px-3 py-2 text-[13px] font-tnum"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1">
+                  Dergi Bilgisi / Not (Opsiyonel)
+                </label>
+                <input
+                  type="text"
+                  value={journalInfo}
+                  onChange={(e) => setJournalInfo(e.target.value)}
+                  placeholder="Makale ID, editör adı, ISSN veya özel not..."
+                  className="fey-input w-full px-3.5 py-2 text-[12.5px]"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-[#6f7780]">
+                  Bu butona basıldığında yukarıdaki tüm aşamalar otomatik tiklenir.
+                </span>
+                <button
+                  type="submit"
+                  className="fey-btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-[12.5px] font-medium cursor-pointer"
+                >
+                  <Send className="h-3.5 w-3.5 text-[#4ebe96]" />
+                  Dergiye Gönderildi
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* State 2: Dergiye Gönderildi, Cevap Bekleniyor */}
+          {journal?.status === 'bekleniyor' && (
+            <div className="space-y-3">
+              <div className="rounded-[12px] border border-[#ffa16c]/25 bg-[#131313] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[15px] font-semibold text-white">{journal.journalName}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#868f97]">
+                    <span className="font-tnum">
+                      {journal.round}. Gönderim · {formatDateTR(journal.submittedAt, true)}
+                    </span>
+                    {journal.journalInfo && <span>· {journal.journalInfo}</span>}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowResponsePanel((v) => !v)}
+                  className="fey-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-[#ffa16c]" />
+                  Dergiden Cevap Geldi
+                </button>
+              </div>
+
+              {showResponsePanel && (
+                <form
+                  onSubmit={handleResponseSubmit}
+                  className="rounded-[12px] border border-white/[0.12] bg-[#131313] p-4 space-y-3 animate-in"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setResponseAction('revizyon')}
+                      className={`rounded-[10px] border px-3 py-2 text-[12px] font-medium cursor-pointer transition ${
+                        responseAction === 'revizyon'
+                          ? 'border-[#479ffa] bg-[#479ffa]/10 text-white'
+                          : 'border-white/[0.08] text-[#868f97] hover:text-white'
+                      }`}
+                    >
+                      Revizyon / Alt Süreç Ekle
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResponseAction('yayinlandi')}
+                      className={`rounded-[10px] border px-3 py-2 text-[12px] font-medium cursor-pointer transition ${
+                        responseAction === 'yayinlandi'
+                          ? 'border-[#4ebe96] bg-[#4ebe96]/10 text-white'
+                          : 'border-white/[0.08] text-[#868f97] hover:text-white'
+                      }`}
+                    >
+                      Yayınlandı
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResponseAction('reddedildi')}
+                      className={`rounded-[10px] border px-3 py-2 text-[12px] font-medium cursor-pointer transition ${
+                        responseAction === 'reddedildi'
+                          ? 'border-[#ffa16c] bg-[#ffa16c]/10 text-white'
+                          : 'border-white/[0.08] text-[#868f97] hover:text-white'
+                      }`}
+                    >
+                      Reddedildi (Yeni Dergi)
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {responseAction === 'revizyon' && (
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] uppercase tracking-[0.06em] text-[#868f97] mb-1">
+                          Eklenecek Alt Süreç (Dal) Adı
+                        </label>
+                        <input
+                          type="text"
+                          value={revisionTitle}
+                          onChange={(e) => setRevisionTitle(e.target.value)}
+                          placeholder="Örn: Revizyon #1 — Hakem Yanıtları"
+                          className="fey-input w-full px-3 py-2 text-[12.5px]"
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-[0.06em] text-[#868f97] mb-1">
+                        Cevap Tarihi
+                      </label>
+                      <input
+                        type="date"
+                        value={responseDate}
+                        onChange={(e) => setResponseDate(e.target.value)}
+                        className="fey-input w-full px-3 py-2 text-[12.5px] font-tnum"
+                      />
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={2}
+                    value={responseNote}
+                    onChange={(e) => setResponseNote(e.target.value)}
+                    placeholder={
+                      responseAction === 'revizyon'
+                        ? 'Hakemlerin istediği temel düzeltmeler / not...'
+                        : responseAction === 'yayinlandi'
+                        ? 'DOI, cilt/sayı bilgisi veya not...'
+                        : 'Ret sebebi veya bir sonraki hedef dergi notu...'
+                    }
+                    className="fey-input w-full px-3 py-2 text-[12.5px] resize-none"
+                  />
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowResponsePanel(false)}
+                      className="fey-btn-ghost px-3.5 py-1.5 text-[12px] cursor-pointer"
+                    >
+                      İptal
+                    </button>
+                    <button
+                      type="submit"
+                      className="fey-btn-primary px-4 py-1.5 text-[12px] font-medium cursor-pointer"
+                    >
+                      {responseAction === 'revizyon'
+                        ? 'Alt Süreç Ekle'
+                        : responseAction === 'yayinlandi'
+                        ? 'Yayınlandı Olarak İşaretle'
+                        : 'Kaydet ve Yeni Dergi Aç'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
+          {/* State 3: Revizyon Sürecinde -> Tekrar Gönder */}
+          {journal?.status === 'revizyon' && (
+            <form
+              onSubmit={(e) => handleJournalSubmit(e, true)}
+              className="rounded-[12px] border border-[#479ffa]/30 bg-[#131313] p-4 space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1">
+                    Dergi Adı
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={journalName}
+                    onChange={(e) => setJournalName(e.target.value)}
+                    className="fey-input w-full px-3.5 py-2 text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1">
+                    Tekrar Gönderim Tarihi
+                  </label>
+                  <input
+                    type="date"
+                    value={journalDate}
+                    onChange={(e) => setJournalDate(e.target.value)}
+                    className="fey-input w-full px-3 py-2 text-[13px] font-tnum"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-[#868f97]">
+                  Revizyon adımlarını yukarıdaki yeni dalda tamamlayınca tekrar gönderebilirsin.
+                </span>
+                <button
+                  type="submit"
+                  className="fey-btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-[12.5px] font-medium cursor-pointer"
+                >
+                  <Send className="h-3.5 w-3.5 text-[#4ebe96]" />
+                  Dergiye Tekrar Gönderildi
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* State 4: Yayınlandı */}
+          {journal?.status === 'yayinlandi' && (
+            <div className="rounded-[12px] border border-[#4ebe96]/35 bg-[#4ebe96]/10 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-[15px] font-semibold text-white">{journal.journalName}</div>
+                <div className="mt-1 text-[12px] text-[#cccccc] font-tnum">
+                  Yayın tarihi: {formatDateTR(journal.publishedAt, true)}
+                  {journal.journalInfo ? ` · ${journal.journalInfo}` : ''}
+                </div>
+              </div>
+              <span className="text-[12px] font-medium text-[#4ebe96]">Süreç başarıyla tamamlandı ✓</span>
+            </div>
+          )}
+
+          {/* Journal History Timeline */}
+          {journal && journal.history.length > 0 && (
+            <div className="pt-3 border-t border-white/[0.06]">
+              <div className="text-[10px] uppercase tracking-[0.08em] text-[#868f97] mb-2.5">
+                Dergi Süreç Geçmişi
+              </div>
+              <div className="space-y-2">
+                {journal.history.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex flex-wrap items-start justify-between gap-2 rounded-[10px] bg-[#131313] border border-white/[0.05] px-3.5 py-2.5 text-[12px]"
+                  >
+                    <div className="min-w-0">
+                      <span
+                        className={`font-medium ${
+                          ev.type === 'yayinlandi'
+                            ? 'text-[#4ebe96]'
+                            : ev.type === 'reddedildi' || ev.type === 'cevap_revizyon'
+                            ? 'text-[#ffa16c]'
+                            : 'text-[#479ffa]'
+                        }`}
+                      >
+                        {ev.type === 'gonderildi'
+                          ? `${ev.round}. Gönderim`
+                          : ev.type === 'tekrar_gonderildi'
+                          ? `${ev.round}. Tekrar Gönderim`
+                          : ev.type === 'cevap_revizyon'
+                          ? 'Revizyon Cevabı'
+                          : ev.type === 'yayinlandi'
+                          ? 'Yayınlandı'
+                          : 'Reddedildi'}
+                      </span>
+                      <span className="text-[#868f97]"> · {ev.journalName}</span>
+                      {ev.note && <p className="text-[11.5px] text-[#cccccc] mt-0.5">{ev.note}</p>}
+                    </div>
+                    <span className="font-tnum text-[11px] text-[#868f97] shrink-0">
+                      {formatDateTR(ev.date, true)} · @{ev.actor}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }

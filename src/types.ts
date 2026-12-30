@@ -33,6 +33,10 @@ export interface Branch {
   description?: string
   owner: OwnerRole
   collapsed?: boolean
+  completedAt?: string
+  completedBy?: string
+  isRevision?: boolean
+  revisionRound?: number
   tasks: TaskItem[]
 }
 
@@ -55,11 +59,42 @@ export interface MeetingNote {
   createdAt: string
 }
 
+export type JournalStatus = 'hazirlik' | 'bekleniyor' | 'revizyon' | 'yayinlandi'
+
+export interface JournalEvent {
+  id: string
+  type: 'gonderildi' | 'cevap_revizyon' | 'tekrar_gonderildi' | 'yayinlandi' | 'reddedildi'
+  journalName: string
+  note?: string
+  round: number
+  date: string // YYYY-MM-DD or ISO
+  actor: string
+}
+
+export interface JournalState {
+  status: JournalStatus
+  journalName: string
+  journalInfo?: string
+  round: number
+  submittedAt?: string
+  publishedAt?: string
+  history: JournalEvent[]
+}
+
 export interface ActivityEvent {
   id: string
   itemId: string
   itemTitle: string
-  type: 'task_done' | 'task_undone' | 'branch_added' | 'note_added' | 'need_added' | 'need_resolved' | 'item_created' | 'status_changed'
+  type:
+    | 'task_done'
+    | 'task_undone'
+    | 'branch_added'
+    | 'note_added'
+    | 'need_added'
+    | 'need_resolved'
+    | 'item_created'
+    | 'status_changed'
+    | 'journal_event'
   message: string
   actor: string
   timestamp: string
@@ -81,6 +116,7 @@ export interface TrackedItem {
   branches: Branch[]
   needs: NeedItem[]
   notes: MeetingNote[]
+  journal?: JournalState
   createdAt: string
   updatedAt: string
 }
@@ -98,15 +134,6 @@ export interface GitHubUser {
   name: string | null
   avatar_url: string
   html_url: string
-}
-
-export interface GitHubConfig {
-  token: string
-  owner: string
-  repo: string
-  branch: string
-  path: string
-  autoSync: boolean
 }
 
 export type ActiveTab = 'genel' | 'makale' | 'proje' | 'zaman'
