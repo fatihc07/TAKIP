@@ -417,9 +417,22 @@ export function DetailView({
               )}
             </span>
           )}
-          <span className="ml-auto text-[11px] text-[#6f7780] font-tnum">
-            Son güncelleme: {formatDateTimeTR(item.updatedAt)}
-          </span>
+          <div className="w-full pt-2 border-t border-white/[0.04] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[#868f97]">
+            <span className="text-[#6f7780]">Son güncelleme:</span>
+            <span className="font-tnum text-[#cccccc]">{formatDateTimeTR(item.updatedAt)}</span>
+            {item.lastUpdatedBy && (
+              <>
+                <span className="text-[#525252]">·</span>
+                <span className="text-[#479ffa] font-medium">@{item.lastUpdatedBy}</span>
+              </>
+            )}
+            {item.lastUpdateMessage && (
+              <>
+                <span className="text-[#525252]">·</span>
+                <span className="text-[#cccccc]">{item.lastUpdateMessage}</span>
+              </>
+            )}
+          </div>
         </div>
       </section>
 

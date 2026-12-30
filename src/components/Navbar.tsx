@@ -1,5 +1,6 @@
 import { LogOut, Plus, RefreshCw } from 'lucide-react'
 import type { ActiveTab, GitHubUser } from '../types'
+import { APP_VERSION } from '../version'
 
 interface NavbarProps {
   activeTab: ActiveTab
@@ -46,6 +47,9 @@ export function Navbar({
           </span>
           <span className="text-[19px] font-bold tracking-[-0.06em] text-white">
             takip<span className="text-[#ffa16c]">.</span>
+          </span>
+          <span className="fey-pill border border-white/[0.1] bg-[#131313] px-1.5 py-0.5 text-[9.5px] font-tnum font-medium text-[#868f97]">
+            {APP_VERSION}
           </span>
         </button>
 

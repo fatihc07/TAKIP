@@ -341,6 +341,8 @@ export default function App() {
               history: [],
             }
           : undefined,
+      lastUpdatedBy: actorName,
+      lastUpdateMessage: `Yeni ${payload.type === 'makale' ? 'makale' : 'proje'} oluşturuldu.`,
       createdAt: now,
       updatedAt: now,
     }
@@ -362,14 +364,25 @@ export default function App() {
 
   const mutateSelectedItem = (
     fn: (item: TrackedItem, now: string) => TrackedItem,
-    activity?: Omit<ActivityEvent, 'id' | 'itemId' | 'itemTitle' | 'actor' | 'timestamp'>
+    activity?: Omit<ActivityEvent, 'id' | 'itemId' | 'itemTitle' | 'actor' | 'timestamp'>,
+    updateSummary?: string
   ) => {
     if (!selectedItem) return
     const now = new Date().toISOString()
+    const summaryText = updateSummary ?? activity?.message
     updateDb(
       (prev) => ({
         ...prev,
-        items: prev.items.map((it) => (it.id === selectedItem.id ? { ...fn(it, now), updatedAt: now } : it)),
+        items: prev.items.map((it) =>
+          it.id === selectedItem.id
+            ? {
+                ...fn(it, now),
+                updatedAt: now,
+                lastUpdatedBy: actorName,
+                lastUpdateMessage: summaryText ?? it.lastUpdateMessage,
+              }
+            : it
+        ),
       }),
       activity
         ? {
@@ -448,7 +461,11 @@ export default function App() {
               )
             }}
             onUpdateCurrentFocus={(focus) =>
-              mutateSelectedItem((it) => ({ ...it, currentFocus: focus }))
+              mutateSelectedItem(
+                (it) => ({ ...it, currentFocus: focus }),
+                undefined,
+                'Güncel durum notu düzenlendi.'
+              )
             }
             onAddBranch={(title, description, owner: OwnerRole) =>
               mutateSelectedItem(
@@ -459,12 +476,17 @@ export default function App() {
                 { type: 'branch_added', message: `Yeni dal eklendi: "${title}"` }
               )
             }
-            onDeleteBranch={(branchId) =>
-              mutateSelectedItem((it) => ({
-                ...it,
-                branches: it.branches.filter((b) => b.id !== branchId),
-              }))
-            }
+            onDeleteBranch={(branchId) => {
+              const target = selectedItem.branches.find((b) => b.id === branchId)
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  branches: it.branches.filter((b) => b.id !== branchId),
+                }),
+                undefined,
+                target ? `"${target.title}" dalı silindi.` : 'Bir dal silindi.'
+              )
+            }}
             onToggleBranchCollapse={(branchId) =>
               mutateSelectedItem((it) => ({
                 ...it,
@@ -473,22 +495,29 @@ export default function App() {
                 ),
               }))
             }
-            onAddTask={(branchId, title, owner: OwnerRole, priority: Priority, dueDate?: string) =>
-              mutateSelectedItem((it, now) => ({
-                ...it,
-                branches: it.branches.map((b) => {
-                  if (b.id !== branchId) return b
-                  const nextBranch: Branch = {
-                    ...b,
-                    tasks: [
-                      ...b.tasks,
-                      { id: uid('tk'), title, owner, priority, dueDate, done: false, subTasks: [] },
-                    ],
-                  }
-                  return stampBranchCompletion(nextBranch, now, actorName)
+            onAddTask={(branchId, title, owner: OwnerRole, priority: Priority, dueDate?: string) => {
+              const branch = selectedItem.branches.find((b) => b.id === branchId)
+              mutateSelectedItem(
+                (it, now) => ({
+                  ...it,
+                  branches: it.branches.map((b) => {
+                    if (b.id !== branchId) return b
+                    const nextBranch: Branch = {
+                      ...b,
+                      tasks: [
+                        ...b.tasks,
+                        { id: uid('tk'), title, owner, priority, dueDate, done: false, subTasks: [] },
+                      ],
+                    }
+                    return stampBranchCompletion(nextBranch, now, actorName)
+                  }),
                 }),
-              }))
-            }
+                undefined,
+                branch
+                  ? `${branch.title} dalına "${title}" görevi eklendi.`
+                  : `"${title}" görevi eklendi.`
+              )
+            }}
             onToggleTask={(branchId, taskId) => {
               const branch = selectedItem.branches.find((b) => b.id === branchId)
               const task = branch?.tasks.find((t) => t.id === taskId)
@@ -526,22 +555,30 @@ export default function App() {
                   ? {
                       type: nextDone ? 'task_done' : 'task_undone',
                       message: nextDone
-                        ? `"${task.title}" tamamlandı.`
-                        : `"${task.title}" yeniden açıldı.`,
+                        ? `${branch ? `${branch.title}: ` : ''}"${task.title}" tiklendi.`
+                        : `${branch ? `${branch.title}: ` : ''}"${task.title}" tiki kaldırıldı.`,
                     }
                   : undefined
               )
             }}
-            onDeleteTask={(branchId, taskId) =>
-              mutateSelectedItem((it, now) => ({
-                ...it,
-                branches: it.branches.map((b) => {
-                  if (b.id !== branchId) return b
-                  const nextBranch: Branch = { ...b, tasks: b.tasks.filter((t) => t.id !== taskId) }
-                  return stampBranchCompletion(nextBranch, now, actorName)
+            onDeleteTask={(branchId, taskId) => {
+              const branch = selectedItem.branches.find((b) => b.id === branchId)
+              const task = branch?.tasks.find((t) => t.id === taskId)
+              mutateSelectedItem(
+                (it, now) => ({
+                  ...it,
+                  branches: it.branches.map((b) => {
+                    if (b.id !== branchId) return b
+                    const nextBranch: Branch = { ...b, tasks: b.tasks.filter((t) => t.id !== taskId) }
+                    return stampBranchCompletion(nextBranch, now, actorName)
+                  }),
                 }),
-              }))
-            }
+                undefined,
+                task
+                  ? `${branch ? `${branch.title}: ` : ''}"${task.title}" görevi silindi.`
+                  : 'Bir görev silindi.'
+              )
+            }}
             onAddSubTask={(branchId, taskId, title) =>
               mutateSelectedItem((it, now) => ({
                 ...it,
@@ -603,7 +640,7 @@ export default function App() {
                 sub && nextDone
                   ? {
                       type: 'task_done',
-                      message: `"${sub.title}" alt görevi tamamlandı.`,
+                      message: `${branch ? `${branch.title}: ` : ''}"${sub.title}" alt görevi tiklendi.`,
                     }
                   : undefined
               )
@@ -667,12 +704,17 @@ export default function App() {
                   : undefined
               )
             }}
-            onDeleteNeed={(needId) =>
-              mutateSelectedItem((it) => ({
-                ...it,
-                needs: it.needs.filter((n) => n.id !== needId),
-              }))
-            }
+            onDeleteNeed={(needId) => {
+              const target = selectedItem.needs.find((n) => n.id === needId)
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  needs: it.needs.filter((n) => n.id !== needId),
+                }),
+                undefined,
+                target ? `İhtiyaç silindi: "${target.text}"` : 'Bir ihtiyaç silindi.'
+              )
+            }}
             onAddNote={(topic, decisions, date) =>
               mutateSelectedItem(
                 (it, now) => ({
@@ -685,12 +727,17 @@ export default function App() {
                 { type: 'note_added', message: `Toplantı notu eklendi: "${topic}"` }
               )
             }
-            onDeleteNote={(noteId) =>
-              mutateSelectedItem((it) => ({
-                ...it,
-                notes: it.notes.filter((n) => n.id !== noteId),
-              }))
-            }
+            onDeleteNote={(noteId) => {
+              const target = selectedItem.notes.find((n) => n.id === noteId)
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  notes: it.notes.filter((n) => n.id !== noteId),
+                }),
+                undefined,
+                target ? `Toplantı notu silindi: "${target.topic}"` : 'Bir toplantı notu silindi.'
+              )
+            }}
             // Journal submission & revision workflow
             onSubmitToJournal={(journalName, journalInfo, date, isResubmit) => {
               const dateIso = date.length === 10 ? `${date}T12:00:00.000Z` : date

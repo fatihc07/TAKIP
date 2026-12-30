@@ -124,6 +124,8 @@ export interface TrackedItem {
   needs: NeedItem[]
   notes: MeetingNote[]
   journal?: JournalState
+  lastUpdatedBy?: string
+  lastUpdateMessage?: string
   createdAt: string
   updatedAt: string
 }

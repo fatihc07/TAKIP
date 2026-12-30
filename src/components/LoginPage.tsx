@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { isSupabaseConfigured, signInWithGitHub } from '../services/supabase'
+import { APP_VERSION } from '../version'
 
 export function LoginPage() {
   const [loading, setLoading] = useState(false)
@@ -25,8 +26,13 @@ export function LoginPage() {
           <span className="h-3.5 w-3.5 rounded-full bg-[#4ebe96]" />
         </div>
 
-        <h1 className="fey-display text-[36px] text-white mb-2">
-          takip<span className="text-[#ffa16c]">.</span>
+        <h1 className="fey-display text-[36px] text-white mb-2 flex items-center justify-center gap-2">
+          <span>
+            takip<span className="text-[#ffa16c]">.</span>
+          </span>
+          <span className="fey-pill border border-white/[0.1] bg-[#131313] px-2 py-0.5 text-[10px] font-tnum font-medium tracking-normal text-[#868f97]">
+            {APP_VERSION}
+          </span>
         </h1>
         <p className="text-[13.5px] leading-relaxed text-[#868f97] mb-8">
           Ortak makale ve proje dashboard’una bağlanmak için GitHub hesabınla giriş yap.
