@@ -523,7 +523,7 @@ export default function App() {
         onBackHome={() => setSelectedItemId(null)}
       />
 
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-8 md:px-6 md:py-10">
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-3.5 py-6 sm:px-5 sm:py-8 md:px-6 md:py-10">
         {syncError && (
           <div className="mb-5 rounded-[12px] border border-[#ffa16c]/40 bg-[#ffa16c]/10 px-4 py-2.5 text-[12px] text-[#ffa16c] flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />

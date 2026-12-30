@@ -34,14 +34,14 @@ export function Navbar({
 }: NavbarProps) {
   return (
     <header className="w-full border-b border-white/[0.06] bg-[#0b0b0b]/90 backdrop-blur-md sticky top-0 z-30">
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-4 md:px-6">
+      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-2 sm:gap-4 px-3.5 py-3 sm:px-5 sm:py-4 md:px-6">
         {/* Brand */}
         <button
           onClick={() => {
             onBackHome()
             onTabChange('genel')
           }}
-          className="flex items-center gap-2.5 text-left group cursor-pointer"
+          className="flex items-center gap-2 text-left group cursor-pointer shrink-0"
           aria-label="Ana sayfa"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-white/15 bg-[#191919] transition group-hover:border-white/30">

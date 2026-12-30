@@ -128,7 +128,7 @@ export function BackupModal({ open, onClose, db, actorName, onRestoreDb }: Backu
       onClick={onClose}
     >
       <div
-        className="fey-card w-full max-w-[600px] p-6 md:p-7 animate-in my-auto"
+        className="fey-card w-full max-w-[600px] max-h-[90vh] overflow-y-auto p-5 sm:p-6 md:p-7 animate-in my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

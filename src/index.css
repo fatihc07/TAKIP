@@ -54,6 +54,7 @@
     color: var(--color-fey-white);
     font-feature-settings: "ss01" on, "tnum" on;
     min-height: 100vh;
+    overflow-x: hidden;
   }
 
   button,

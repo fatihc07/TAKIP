@@ -186,8 +186,8 @@ export function TimelineView({ activity, items, onOpenItem }: TimelineViewProps)
                   </div>
 
                   {/* Branch Progress */}
-                  <div className="flex items-center gap-3 shrink-0 pl-[112px] md:pl-0">
-                    <div className="w-24 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                  <div className="flex items-center gap-3 shrink-0 w-full md:w-auto justify-end pt-1 md:pt-0">
+                    <div className="flex-1 md:flex-none md:w-24 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{

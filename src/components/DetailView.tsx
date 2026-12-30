@@ -422,7 +422,7 @@ export function DetailView({
               )}
             </div>
 
-            <h1 className="fey-display text-[30px] md:text-[40px] text-white mb-2.5">
+            <h1 className="fey-display text-[26px] sm:text-[32px] md:text-[40px] text-white mb-2.5 break-words">
               {item.title}
             </h1>
             {item.summary && (
@@ -476,7 +476,7 @@ export function DetailView({
           </div>
 
           {/* Big Terminal Progress Block */}
-          <div className="lg:text-right shrink-0 lg:min-w-[210px] rounded-[14px] border border-white/[0.08] bg-[#131313] p-5">
+          <div className="lg:text-right shrink-0 w-full lg:w-auto lg:min-w-[210px] rounded-[14px] border border-white/[0.08] bg-[#131313] p-4 sm:p-5">
             <div className="text-[10px] uppercase tracking-[0.08em] text-[#868f97] mb-1">
               Tamamlanma Oranı
             </div>
@@ -628,29 +628,31 @@ export function DetailView({
             )}
           </div>
 
-          <form onSubmit={submitNeed} className="flex items-center gap-2 pt-2 border-t border-white/[0.06]">
+          <form onSubmit={submitNeed} className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-white/[0.06]">
             <input
               type="text"
               value={needText}
               onChange={(e) => setNeedText(e.target.value)}
               placeholder="Eksik belge, veri, hoca onayı ekle..."
-              className="fey-input flex-1 px-3 py-1.5 text-[12px]"
+              className="fey-input flex-1 w-full px-3 py-2 sm:py-1.5 text-[12px]"
             />
-            <select
-              value={needOwner}
-              onChange={(e) => setNeedOwner(e.target.value as OwnerRole)}
-              className="fey-input px-2 py-1.5 text-[11px]"
-            >
-              {ownerOptions.map((o) => (
-                <option key={o} value={o}>{formatOwnerLabel(o)}</option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="fey-btn-ghost px-3 py-1.5 text-[12px] cursor-pointer hover:text-white"
-            >
-              Ekle
-            </button>
+            <div className="flex items-center gap-2">
+              <select
+                value={needOwner}
+                onChange={(e) => setNeedOwner(e.target.value as OwnerRole)}
+                className="fey-input flex-1 sm:flex-none px-2.5 py-2 sm:py-1.5 text-[11px]"
+              >
+                {ownerOptions.map((o) => (
+                  <option key={o} value={o}>{formatOwnerLabel(o)}</option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="fey-btn-ghost px-4 py-2 sm:px-3 sm:py-1.5 text-[12px] cursor-pointer hover:text-white shrink-0"
+              >
+                Ekle
+              </button>
+            </div>
           </form>
         </section>
       </div>
@@ -809,7 +811,7 @@ export function DetailView({
                     </div>
                   </button>
 
-                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 w-full sm:w-auto shrink-0 pt-1 sm:pt-0">
                     {/* Branch Final Word badge/upload */}
                     {item.type === 'makale' && (
                       <div className="flex items-center gap-1.5">
@@ -935,8 +937,8 @@ export function DetailView({
                         const subDone = task.subTasks.filter((s) => s.done).length
                         const taskLocked = isLockedByOther(task.done, task.completedBy, actorName)
                         return (
-                          <div key={task.id} className="px-5 py-3 hover:bg-white/[0.015] transition">
-                            <div className="flex items-start gap-3">
+                          <div key={task.id} className="px-4 sm:px-5 py-3 hover:bg-white/[0.015] transition">
+                            <div className="flex flex-wrap sm:flex-nowrap items-start gap-2.5 sm:gap-3">
                               {/* Check button */}
                               <button
                                 onClick={() => !taskLocked && onToggleTask(branch.id, task.id)}
@@ -1019,9 +1021,9 @@ export function DetailView({
                                       return (
                                         <span
                                           key={att.id}
-                                          className="fey-pill inline-flex items-center gap-1.5 border border-[#479ffa]/30 bg-[#479ffa]/10 pl-2.5 pr-1.5 py-1 text-[10.5px] text-[#e6e6e6]"
+                                          className="fey-pill inline-flex items-center gap-1.5 border border-[#479ffa]/30 bg-[#479ffa]/10 pl-2.5 pr-1.5 py-1 text-[10.5px] text-[#e6e6e6] max-w-full"
                                         >
-                                          <span className="font-tnum font-semibold text-[#479ffa]">
+                                          <span className="font-tnum font-semibold text-[#479ffa] shrink-0">
                                             v{att.versionNumber}
                                           </span>
                                           <a
@@ -1029,7 +1031,7 @@ export function DetailView({
                                             download={att.name}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="hover:underline max-w-[220px] truncate"
+                                            className="hover:underline truncate min-w-0 max-w-[160px] sm:max-w-[220px]"
                                             title={`${att.name} · ${formatFileSize(att.size)} · @${att.uploadedBy}`}
                                           >
                                             {att.name}
@@ -1303,7 +1305,7 @@ export function DetailView({
                         download={doc.name}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[13px] font-medium text-white hover:text-[#479ffa] truncate max-w-[360px]"
+                        className="text-[13px] font-medium text-white hover:text-[#479ffa] break-all sm:truncate sm:max-w-[360px]"
                       >
                         {doc.name}
                       </a>
