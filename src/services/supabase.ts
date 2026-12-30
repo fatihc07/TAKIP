@@ -1,0 +1,123 @@
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
+import type { GitHubUser, TrackerDatabase } from '../types'
+
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || ''
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || ''
+
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
+
+export const supabase: SupabaseClient | null = isSupabaseConfigured
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
+  : null
+
+export function extractGitHubUser(session: Session | null): GitHubUser | null {
+  if (!session?.user) return null
+  const meta = session.user.user_metadata ?? {}
+  const login =
+    (typeof meta.user_name === 'string' && meta.user_name) ||
+    (typeof meta.preferred_username === 'string' && meta.preferred_username) ||
+    session.user.email?.split('@')[0] ||
+    'kullanici'
+  const name =
+    (typeof meta.full_name === 'string' && meta.full_name) ||
+    (typeof meta.name === 'string' && meta.name) ||
+    null
+  const avatar_url =
+    (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+    `https://github.com/${encodeURIComponent(login)}.png`
+  return {
+    login,
+    name,
+    avatar_url,
+    html_url: `https://github.com/${encodeURIComponent(login)}`,
+  }
+}
+
+export async function signInWithGitHub(): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase henüz yapılandırılmadı.')
+  }
+  const redirectTo = `${window.location.origin}${window.location.pathname}`
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'github',
+    options: {
+      redirectTo,
+    },
+  })
+  if (error) {
+    throw new Error(error.message)
+  }
+}
+
+export async function signOutUser(): Promise<void> {
+  if (!supabase) return
+  await supabase.auth.signOut()
+}
+
+export async function fetchSharedWorkspace(): Promise<TrackerDatabase | null> {
+  if (!supabase) return null
+  const { data, error } = await supabase
+    .from('tracker_workspace')
+    .select('data')
+    .eq('id', 'shared')
+    .maybeSingle()
+
+  if (error) {
+    throw new Error(error.message)
+  }
+  if (!data?.data) return null
+  return data.data as TrackerDatabase
+}
+
+export async function saveSharedWorkspace(
+  db: TrackerDatabase,
+  actorLogin: string
+): Promise<void> {
+  if (!supabase) return
+  const { error } = await supabase.from('tracker_workspace').upsert(
+    {
+      id: 'shared',
+      data: db,
+      updated_at: new Date().toISOString(),
+      updated_by: actorLogin,
+    },
+    { onConflict: 'id' }
+  )
+  if (error) {
+    throw new Error(error.message)
+  }
+}
+
+export function subscribeSharedWorkspace(
+  onUpdate: (db: TrackerDatabase) => void
+): () => void {
+  if (!supabase) return () => {}
+  const channel = supabase
+    .channel('takip_shared_workspace')
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'tracker_workspace',
+        filter: 'id=eq.shared',
+      },
+      (payload) => {
+        const next = (payload.new as { data?: TrackerDatabase } | null)?.data
+        if (next && Array.isArray(next.items)) {
+          onUpdate(next)
+        }
+      }
+    )
+    .subscribe()
+
+  return () => {
+    void supabase.removeChannel(channel)
+  }
+}

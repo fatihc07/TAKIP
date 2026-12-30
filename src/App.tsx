@@ -1,27 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, CheckCircle2, FileText, FolderKanban, Plus, Search } from 'lucide-react'
+import { AlertCircle, CheckCircle2, FileText, FolderKanban, Loader2, Plus, Search } from 'lucide-react'
 import { CreateItemModal } from './components/CreateItemModal'
 import { DetailView } from './components/DetailView'
-import { GitHubModal } from './components/GitHubModal'
 import { ItemCard } from './components/ItemCard'
+import { LoginPage } from './components/LoginPage'
 import { Navbar } from './components/Navbar'
 import { TimelineView } from './components/TimelineView'
 import { INITIAL_SEED_DATA, buildTemplateBranches } from './data/seed'
 import {
-  fetchGitHubUser,
-  loadCachedUser,
-  loadGitHubConfig,
-  loadLocalDb,
-  pullDatabaseFromGitHub,
-  pushDatabaseToGitHub,
-  saveCachedUser,
-  saveGitHubConfig,
-  saveLocalDb,
-} from './services/github'
+  extractGitHubUser,
+  fetchSharedWorkspace,
+  isSupabaseConfigured,
+  saveSharedWorkspace,
+  signOutUser,
+  subscribeSharedWorkspace,
+  supabase,
+} from './services/supabase'
 import type {
   ActiveTab,
   ActivityEvent,
-  GitHubConfig,
   GitHubUser,
   ItemStatus,
   ItemType,
@@ -39,7 +36,10 @@ import {
 } from './utils/metrics'
 
 export default function App() {
-  const [db, setDb] = useState<TrackerDatabase>(() => loadLocalDb() ?? INITIAL_SEED_DATA)
+  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
+  const [ghUser, setGhUser] = useState<GitHubUser | null>(null)
+
+  const [db, setDb] = useState<TrackerDatabase>(INITIAL_SEED_DATA)
   const [activeTab, setActiveTab] = useState<ActiveTab>('genel')
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -47,71 +47,123 @@ export default function App() {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<TrackedItem | null>(null)
-  const [githubOpen, setGithubOpen] = useState(false)
 
-  // GitHub auth & sync state
-  const [ghConfig, setGhConfig] = useState<GitHubConfig>(() => loadGitHubConfig())
-  const [ghUser, setGhUser] = useState<GitHubUser | null>(() => loadCachedUser())
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle')
-  const [syncMessage, setSyncMessage] = useState('')
-  const remoteShaRef = useRef<string | null>(null)
-  const autoSyncTimerRef = useRef<number | null>(null)
-  const skipNextAutoSyncRef = useRef(true)
+  const [syncError, setSyncError] = useState('')
+  const skipNextRemoteSaveRef = useRef(true)
+  const saveTimerRef = useRef<number | null>(null)
 
   const actorName = ghUser?.login ?? 'Sen'
 
-  // Persist DB locally on change
+  // Listen to Supabase Auth state (real GitHub OAuth session)
   useEffect(() => {
-    saveLocalDb(db)
-  }, [db])
-
-  // Persist GitHub config locally
-  useEffect(() => {
-    saveGitHubConfig(ghConfig)
-  }, [ghConfig])
-
-  // Persist cached user
-  useEffect(() => {
-    saveCachedUser(ghUser)
-  }, [ghUser])
-
-  const pushToRemote = useCallback(
-    async (targetDb: TrackerDatabase, cfg: GitHubConfig, user: GitHubUser) => {
-      if (!cfg.token || !cfg.owner || !cfg.repo) return
-      setSyncState('syncing')
-      setSyncMessage('GitHub’a kaydediliyor...')
-      try {
-        const res = await pushDatabaseToGitHub(cfg, targetDb, user.login, remoteShaRef.current)
-        remoteShaRef.current = res.sha
-        setSyncState('synced')
-        setSyncMessage(`Kaydedildi · ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`)
-      } catch (err) {
-        setSyncState('error')
-        setSyncMessage(err instanceof Error ? err.message : 'Senkronizasyon hatası.')
-      }
-    },
-    []
-  )
-
-  // Debounced auto-sync when db changes
-  useEffect(() => {
-    if (skipNextAutoSyncRef.current) {
-      skipNextAutoSyncRef.current = false
+    if (!supabase) {
+      setAuthLoading(false)
       return
     }
-    if (!ghUser || !ghConfig.token || !ghConfig.autoSync) return
-    if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current)
-    autoSyncTimerRef.current = window.setTimeout(() => {
-      void pushToRemote(db, ghConfig, ghUser)
-    }, 1500)
+
+    let mounted = true
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!mounted) return
+      setGhUser(extractGitHubUser(session))
+      setAuthLoading(false)
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return
+      setGhUser(extractGitHubUser(session))
+      setAuthLoading(false)
+    })
+
     return () => {
-      if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current)
+      mounted = false
+      subscription.unsubscribe()
     }
-  }, [db, ghUser, ghConfig, pushToRemote])
+  }, [])
+
+  // Load shared workspace & subscribe to real-time updates once signed in
+  useEffect(() => {
+    if (!ghUser || !supabase) return
+
+    let active = true
+    setSyncState('syncing')
+    setSyncError('')
+
+    fetchSharedWorkspace()
+      .then((remote) => {
+        if (!active) return
+        if (remote && Array.isArray(remote.items)) {
+          skipNextRemoteSaveRef.current = true
+          setDb(remote)
+        }
+        setSyncState('synced')
+      })
+      .catch((err) => {
+        if (!active) return
+        setSyncState('error')
+        setSyncError(err instanceof Error ? err.message : 'Ortak veritabanı okunamadı.')
+      })
+
+    const unsubscribe = subscribeSharedWorkspace((nextRemote) => {
+      if (!active) return
+      setDb((current) => {
+        if (nextRemote.updatedAt === current.updatedAt) return current
+        skipNextRemoteSaveRef.current = true
+        return nextRemote
+      })
+      setSyncState('synced')
+    })
+
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [ghUser])
+
+  // Persist changes to shared Supabase Postgres workspace (debounced)
+  useEffect(() => {
+    if (!ghUser || !supabase) return
+    if (skipNextRemoteSaveRef.current) {
+      skipNextRemoteSaveRef.current = false
+      return
+    }
+
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    setSyncState('syncing')
+    saveTimerRef.current = window.setTimeout(() => {
+      saveSharedWorkspace(db, actorName)
+        .then(() => {
+          setSyncState('synced')
+          setSyncError('')
+        })
+        .catch((err) => {
+          setSyncState('error')
+          setSyncError(err instanceof Error ? err.message : 'Kaydedilemedi.')
+        })
+    }, 350)
+
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    }
+  }, [db, ghUser, actorName])
+
+  const handleSignOut = async () => {
+    await signOutUser()
+    setGhUser(null)
+    setSelectedItemId(null)
+    setDb(INITIAL_SEED_DATA)
+    setSyncState('idle')
+  }
 
   // Helper to commit DB changes + log activity
   const updateDb = useCallback(
-    (updater: (prev: TrackerDatabase) => TrackerDatabase, activity?: Omit<ActivityEvent, 'id' | 'actor' | 'timestamp'>) => {
+    (
+      updater: (prev: TrackerDatabase) => TrackerDatabase,
+      activity?: Omit<ActivityEvent, 'id' | 'actor' | 'timestamp'>
+    ) => {
       const now = new Date().toISOString()
       setDb((prev) => {
         const next = updater(prev)
@@ -136,66 +188,6 @@ export default function App() {
     },
     [actorName]
   )
-
-  // GitHub modal handlers
-  const handleConnectGitHub = async (token: string, nextConfig: GitHubConfig) => {
-    const user = await fetchGitHubUser(token)
-    setGhUser(user)
-    setGhConfig(nextConfig)
-    setSyncState('syncing')
-    setSyncMessage('Repo kontrol ediliyor...')
-    try {
-      const pull = await pullDatabaseFromGitHub(nextConfig)
-      remoteShaRef.current = pull.sha
-      if (pull.exists && pull.db) {
-        skipNextAutoSyncRef.current = true
-        setDb(pull.db)
-        setSyncState('synced')
-        setSyncMessage(`@${user.login} olarak bağlandı · ${nextConfig.owner}/${nextConfig.repo} yüklendi.`)
-      } else {
-        setSyncState('synced')
-        setSyncMessage(`@${user.login} olarak bağlandı. "GitHub'a Kaydet" ile ilk veri dosyasını oluşturabilirsin.`)
-      }
-    } catch (err) {
-      setSyncState('error')
-      setSyncMessage(err instanceof Error ? err.message : 'Repo okunamadı.')
-    }
-  }
-
-  const handleDisconnectGitHub = () => {
-    setGhUser(null)
-    setGhConfig((prev) => ({ ...prev, token: '' }))
-    remoteShaRef.current = null
-    setSyncState('idle')
-    setSyncMessage('GitHub oturumu kapatıldı. Yerel modda çalışıyorsun.')
-  }
-
-  const handlePullGitHub = async () => {
-    if (!ghUser || !ghConfig.token) return
-    setSyncState('syncing')
-    setSyncMessage('GitHub’dan veri çekiliyor...')
-    try {
-      const pull = await pullDatabaseFromGitHub(ghConfig)
-      remoteShaRef.current = pull.sha
-      if (pull.exists && pull.db) {
-        skipNextAutoSyncRef.current = true
-        setDb(pull.db)
-        setSyncState('synced')
-        setSyncMessage(`Güncel veri yüklendi (${formatRelativeDate(pull.db.updatedAt)}).`)
-      } else {
-        setSyncState('idle')
-        setSyncMessage(`"${ghConfig.path}" henüz repoda yok. Önce "GitHub'a Kaydet"e basın.`)
-      }
-    } catch (err) {
-      setSyncState('error')
-      setSyncMessage(err instanceof Error ? err.message : 'Veri çekilemedi.')
-    }
-  }
-
-  const handlePushGitHub = async () => {
-    if (!ghUser || !ghConfig.token) return
-    await pushToRemote(db, ghConfig, ghUser)
-  }
 
   // Selected item
   const selectedItem = useMemo(
@@ -335,6 +327,20 @@ export default function App() {
 
   const defaultCreateType: ItemType = activeTab === 'proje' ? 'proje' : 'makale'
 
+  // Loading auth state
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#0b0b0b] flex items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-[#868f97]" />
+      </div>
+    )
+  }
+
+  // Always show LoginPage first until signed in with GitHub
+  if (!ghUser) {
+    return <LoginPage />
+  }
+
   return (
     <div className="min-h-screen bg-[#0b0b0b] text-white flex flex-col">
       <Navbar
@@ -344,14 +350,21 @@ export default function App() {
           setEditingItem(null)
           setCreateOpen(true)
         }}
-        onOpenGitHub={() => setGithubOpen(true)}
+        onSignOut={() => void handleSignOut()}
         ghUser={ghUser}
         syncState={syncState}
         hasActiveItem={Boolean(selectedItem)}
         onBackHome={() => setSelectedItemId(null)}
       />
 
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-8 md:px-6 md:py-12">
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-8 md:px-6 md:py-10">
+        {syncError && (
+          <div className="mb-5 rounded-[12px] border border-[#ffa16c]/40 bg-[#ffa16c]/10 px-4 py-2.5 text-[12px] text-[#ffa16c] flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>Senkronizasyon uyarısı: {syncError}</span>
+          </div>
+        )}
+
         {selectedItem ? (
           <DetailView
             item={selectedItem}
@@ -774,18 +787,20 @@ export default function App() {
       <footer className="border-t border-white/[0.05] mt-16">
         <div className="mx-auto flex max-w-[1200px] flex-col sm:flex-row items-center justify-between gap-2 px-5 py-6 md:px-6 text-[11px] text-[#6f7780]">
           <span>
-            <strong className="text-[#cccccc] font-semibold">takip.</strong> — Akademik makale ve proje takip arayüzü
+            <strong className="text-[#cccccc] font-semibold">takip.</strong> — Ortak makale ve proje takip arayüzü
           </span>
           <span className="font-tnum">
-            {ghUser
-              ? `GitHub · ${ghConfig.owner}/${ghConfig.repo}`
-              : 'Yerel Mod · Veriler bu tarayıcıda saklanır'}
+            {syncState === 'synced'
+              ? 'Canlı senkronize'
+              : syncState === 'syncing'
+              ? 'Kaydediliyor...'
+              : 'Bağlı'}
             {' · '}Son güncelleme: {formatRelativeDate(db.updatedAt)}
           </span>
         </div>
       </footer>
 
-      {/* Modals */}
+      {/* Modal */}
       <CreateItemModal
         open={createOpen}
         initialItem={editingItem}
@@ -795,26 +810,6 @@ export default function App() {
           setEditingItem(null)
         }}
         onSave={handleSaveItem}
-      />
-
-      <GitHubModal
-        open={githubOpen}
-        onClose={() => setGithubOpen(false)}
-        config={ghConfig}
-        user={ghUser}
-        syncState={syncState}
-        syncMessage={syncMessage}
-        db={db}
-        onConnect={handleConnectGitHub}
-        onDisconnect={handleDisconnectGitHub}
-        onPull={handlePullGitHub}
-        onPush={handlePushGitHub}
-        onUpdateConfig={(partial) => setGhConfig((prev) => ({ ...prev, ...partial }))}
-        onImportDb={(imported) => {
-          setDb(imported)
-          setSyncMessage('JSON yedeği başarıyla içe aktarıldı.')
-          setSyncState('synced')
-        }}
       />
     </div>
   )
