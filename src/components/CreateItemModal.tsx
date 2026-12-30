@@ -89,7 +89,7 @@ export function CreateItemModal({
       status: isEditing ? status : 'aktif',
       currentFocus: isEditing ? currentFocus.trim() : '',
       startDate: isEditing ? startDate : todayISO(),
-      targetDate: isEditing ? targetDate : '',
+      targetDate: targetDate,
       link: isEditing ? link.trim() : '',
       templateMode,
     })
@@ -173,6 +173,25 @@ export function CreateItemModal({
               className="fey-input w-full px-3.5 py-2.5 text-[14px]"
             />
           </div>
+
+          {/* Target date on Create */}
+          {!isEditing && (
+            <div>
+              <label className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[#868f97] mb-1.5">
+                Tahmini Bitiş Tarihi
+              </label>
+              <input
+                type="date"
+                value={targetDate}
+                onChange={(e) => setTargetDate(e.target.value)}
+                min={todayISO()}
+                className="fey-input w-full px-3.5 py-2.5 text-[13px] font-tnum"
+              />
+              <p className="mt-1 text-[11px] text-[#6f7780]">
+                Zaman çizelgesinde bu tarihe göre sayı doğrusu ve süre takibi otomatik çizilir.
+              </p>
+            </div>
+          )}
 
           {/* Template selector on Create */}
           {!isEditing && (
