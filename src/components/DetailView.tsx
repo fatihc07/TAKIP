@@ -16,7 +16,6 @@ import {
   GitBranch,
   Loader2,
   Lock,
-  MessageSquareText,
   Pencil,
   Plus,
   RotateCcw,
@@ -122,8 +121,6 @@ export function DetailView({
   onAddNeed,
   onToggleNeed,
   onDeleteNeed,
-  onAddNote,
-  onDeleteNote,
   onSubmitToJournal,
   onJournalRevision,
   onJournalPublished,
@@ -166,11 +163,6 @@ export function DetailView({
 
   const [needText, setNeedText] = useState('')
   const [needOwner, setNeedOwner] = useState<OwnerRole>(actorName)
-
-  const [showNoteForm, setShowNoteForm] = useState(false)
-  const [noteTopic, setNoteTopic] = useState('')
-  const [noteDecisions, setNoteDecisions] = useState('')
-  const [noteDate, setNoteDate] = useState(todayISO())
 
   // Journal form states
   const [journalName, setJournalName] = useState(journal?.journalName ?? item.venue ?? '')
@@ -310,16 +302,6 @@ export function DetailView({
     if (!needText.trim()) return
     onAddNeed(needText.trim(), needOwner)
     setNeedText('')
-  }
-
-  const submitNote = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!noteTopic.trim() || !noteDecisions.trim()) return
-    onAddNote(noteTopic.trim(), noteDecisions.trim(), noteDate)
-    setNoteTopic('')
-    setNoteDecisions('')
-    setNoteDate(todayISO())
-    setShowNoteForm(false)
   }
 
   const handleSaveFocus = () => {
@@ -561,8 +543,8 @@ export function DetailView({
         </div>
       </section>
 
-      {/* Two-column Context Cards: Ne Lazım? & Ne Konuda Geçtik? */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Ne Lazım? (Full-width Card) */}
+      <div>
         {/* Needs / Blockers */}
         <section className="fey-card p-5 flex flex-col">
           <div className="flex items-center justify-between gap-2 mb-4">
@@ -670,106 +652,6 @@ export function DetailView({
               Ekle
             </button>
           </form>
-        </section>
-
-        {/* Meeting Notes / Decisions ("Ne Konuda Geçtik?") */}
-        <section className="fey-card p-5 flex flex-col">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2">
-              <MessageSquareText className="h-4 w-4 text-[#479ffa]" />
-              <h2 className="fey-heading text-[16px] text-white">Ne Konuda Geçtik?</h2>
-              <span className="fey-pill bg-white/[0.06] px-2 py-0.5 text-[10px] font-tnum text-[#868f97]">
-                {item.notes.length} not
-              </span>
-            </div>
-            <button
-              onClick={() => setShowNoteForm((v) => !v)}
-              className="fey-btn-ghost inline-flex items-center gap-1 px-2.5 py-1 text-[11px] cursor-pointer"
-            >
-              <Plus className="h-3 w-3" />
-              Not Ekle
-            </button>
-          </div>
-
-          {showNoteForm && (
-            <form
-              onSubmit={submitNote}
-              className="mb-3 rounded-[10px] border border-[#479ffa]/30 bg-[#131313] p-3 space-y-2"
-            >
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  required
-                  value={noteTopic}
-                  onChange={(e) => setNoteTopic(e.target.value)}
-                  placeholder="Görüşme konusu (örn: Yöntem Revizyonu)"
-                  className="fey-input flex-1 px-3 py-1.5 text-[12px]"
-                />
-                <input
-                  type="date"
-                  value={noteDate}
-                  onChange={(e) => setNoteDate(e.target.value)}
-                  className="fey-input px-2 py-1.5 text-[11px] font-tnum"
-                />
-              </div>
-              <textarea
-                rows={2}
-                required
-                value={noteDecisions}
-                onChange={(e) => setNoteDecisions(e.target.value)}
-                placeholder="Alınan kararlar ve bir sonraki görüşmeye kadar yapılacaklar..."
-                className="fey-input w-full px-3 py-1.5 text-[12px] resize-none"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNoteForm(false)}
-                  className="text-[11px] text-[#868f97] hover:text-white px-2 py-1 cursor-pointer"
-                >
-                  İptal
-                </button>
-                <button
-                  type="submit"
-                  className="fey-btn-primary px-3 py-1 text-[11px] cursor-pointer"
-                >
-                  Notu Kaydet
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div className="space-y-2.5 flex-1 max-h-[260px] overflow-y-auto pr-1">
-            {item.notes.length === 0 ? (
-              <p className="text-[12px] text-[#6f7780] py-4 text-center">
-                Henüz toplantı notu eklenmedi. Hoca ile konuşulanları buraya kaydet.
-              </p>
-            ) : (
-              item.notes.map((note) => (
-                <article
-                  key={note.id}
-                  className="group rounded-[10px] border border-white/[0.06] bg-[#131313] p-3"
-                >
-                  <div className="flex items-start justify-between gap-2 mb-1">
-                    <div className="min-w-0">
-                      <span className="text-[12.5px] font-semibold text-white">{note.topic}</span>
-                      <span className="ml-2 text-[10px] font-tnum text-[#868f97]">
-                        {formatDateTR(note.date, true)}
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => onDeleteNote(note.id)}
-                      className="opacity-0 group-hover:opacity-100 text-[#6f7780] hover:text-[#ffa16c] cursor-pointer transition"
-                      title="Sil"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <p className="text-[12px] leading-relaxed text-[#cccccc]">{note.decisions}</p>
-                  <div className="mt-1.5 text-[10px] text-[#6f7780]">— {note.author}</div>
-                </article>
-              ))
-            )}
-          </div>
         </section>
       </div>
 
