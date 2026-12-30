@@ -57,9 +57,13 @@ interface DetailViewProps {
   onAddSubTask: (branchId: string, taskId: string, title: string) => void
   onToggleSubTask: (branchId: string, taskId: string, subTaskId: string) => void
   onDeleteSubTask: (branchId: string, taskId: string, subTaskId: string) => void
-  // Word file attachments per task
+  // Word file attachments per task, branch final, and paper final
   onUploadTaskWord: (branchId: string, taskId: string, file: File) => Promise<void>
   onDeleteTaskWord: (branchId: string, taskId: string, attachment: WordAttachment) => Promise<void>
+  onUploadBranchFinalWord: (branchId: string, file: File) => Promise<void>
+  onDeleteBranchFinalWord: (branchId: string, attachment: WordAttachment) => Promise<void>
+  onUploadPaperFinalWord: (file: File) => Promise<void>
+  onDeletePaperFinalWord: (attachment: WordAttachment) => Promise<void>
   // Needs
   onAddNeed: (text: string, owner: OwnerRole) => void
   onToggleNeed: (needId: string) => void
@@ -111,6 +115,10 @@ export function DetailView({
   onDeleteSubTask,
   onUploadTaskWord,
   onDeleteTaskWord,
+  onUploadBranchFinalWord,
+  onDeleteBranchFinalWord,
+  onUploadPaperFinalWord,
+  onDeletePaperFinalWord,
   onAddNeed,
   onToggleNeed,
   onDeleteNeed,
@@ -152,6 +160,8 @@ export function DetailView({
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
   const [subTaskInputs, setSubTaskInputs] = useState<Record<string, string>>({})
   const [uploadingTaskId, setUploadingTaskId] = useState<string | null>(null)
+  const [uploadingBranchFinalId, setUploadingBranchFinalId] = useState<string | null>(null)
+  const [uploadingPaperFinal, setUploadingPaperFinal] = useState(false)
   const [uploadError, setUploadError] = useState('')
 
   const [needText, setNeedText] = useState('')
@@ -187,20 +197,90 @@ export function DetailView({
     }
   }
 
-  // Collect all Word versions across the paper/project chronologically (newest first)
-  const allWordVersions = item.branches
-    .flatMap((b) =>
+  const handleBranchFinalPick = async (branchId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setUploadError('')
+    setUploadingBranchFinalId(branchId)
+    try {
+      await onUploadBranchFinalWord(branchId, file)
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Bölüm final Word dosyası yüklenemedi.')
+    } finally {
+      setUploadingBranchFinalId(null)
+    }
+  }
+
+  const handlePaperFinalPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setUploadError('')
+    setUploadingPaperFinal(true)
+    try {
+      await onUploadPaperFinalWord(file)
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Final Word dosyası yüklenemedi.')
+    } finally {
+      setUploadingPaperFinal(false)
+    }
+  }
+
+  // Collect all Word versions across the paper/project
+  const taskWordVersions = item.branches
+    .flatMap((b, bIdx) =>
       b.tasks.flatMap((t) =>
         (t.attachments ?? []).map((att) => ({
           ...att,
+          kind: 'task' as const,
+          badgeLabel: `v${att.versionNumber}`,
           branchId: b.id,
           branchTitle: b.title,
+          branchNum: String(bIdx + 1).padStart(2, '0'),
           taskId: t.id,
           taskTitle: t.title,
         }))
       )
     )
     .sort((a, b) => b.versionNumber - a.versionNumber || b.uploadedAt.localeCompare(a.uploadedAt))
+
+  const branchFinalVersions = item.branches
+    .map((b, bIdx) =>
+      b.finalAttachment
+        ? {
+            ...b.finalAttachment,
+            kind: 'branch_final' as const,
+            badgeLabel: `${String(bIdx + 1).padStart(2, '0')} FINAL`,
+            branchId: b.id,
+            branchTitle: b.title,
+            branchNum: String(bIdx + 1).padStart(2, '0'),
+            taskId: '',
+            taskTitle: 'Bölüm Final Sürümü',
+          }
+        : null
+    )
+    .filter((v): v is NonNullable<typeof v> => v !== null)
+    .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
+
+  const paperFinalVersion = journal?.finalAttachment
+    ? {
+        ...journal.finalAttachment,
+        kind: 'paper_final' as const,
+        badgeLabel: 'FINAL',
+        branchId: '',
+        branchTitle: 'Makale Final',
+        branchNum: '',
+        taskId: '',
+        taskTitle: 'Yayın / Hakem Sonrası Nihai Dosya',
+      }
+    : null
+
+  const allWordVersions = [
+    ...(paperFinalVersion ? [paperFinalVersion] : []),
+    ...branchFinalVersions,
+    ...taskWordVersions,
+  ]
 
   const submitBranch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -848,6 +928,73 @@ export function DetailView({
                   </button>
 
                   <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    {/* Branch Final Word badge/upload */}
+                    {item.type === 'makale' && (
+                      <div className="flex items-center gap-1.5">
+                        {branch.finalAttachment ? (
+                          <span className="fey-pill inline-flex items-center gap-1.5 border border-[#4ebe96]/40 bg-[#4ebe96]/12 pl-2.5 pr-1.5 py-1 text-[10.5px] text-[#4ebe96]">
+                            <a
+                              href={branch.finalAttachment.url}
+                              download={branch.finalAttachment.name}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="hover:underline font-medium"
+                              title={branch.finalAttachment.name}
+                            >
+                              {String(idx + 1).padStart(2, '0')} Final Word
+                            </a>
+                            <a
+                              href={branch.finalAttachment.url}
+                              download={branch.finalAttachment.name}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-0.5 hover:text-white"
+                              title="İndir"
+                            >
+                              <Download className="h-3 w-3" />
+                            </a>
+                            {(!branch.finalAttachment.uploadedBy ||
+                              branch.finalAttachment.uploadedBy.toLowerCase() === actorName.toLowerCase()) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm(`"${branch.finalAttachment?.name}" dosyasını silmek istediğine emin misin?`)) {
+                                    void onDeleteBranchFinalWord(branch.id, branch.finalAttachment!)
+                                  }
+                                }}
+                                className="p-0.5 text-[#868f97] hover:text-[#ffa16c] cursor-pointer"
+                                title="Sil"
+                              >
+                                <Trash2 className="h-2.5 w-2.5" />
+                              </button>
+                            )}
+                          </span>
+                        ) : (
+                          isComplete && (
+                            <label
+                              className={`fey-pill inline-flex items-center gap-1 border border-[#4ebe96]/40 bg-[#4ebe96]/10 px-2.5 py-1 text-[10.5px] font-medium text-[#4ebe96] hover:bg-[#4ebe96]/20 cursor-pointer transition ${
+                                uploadingBranchFinalId === branch.id ? 'opacity-60 pointer-events-none' : ''
+                              }`}
+                              title={`Otomatik ad: ${item.title} - ${String(idx + 1).padStart(2, '0')} - FINAL.docx`}
+                            >
+                              {uploadingBranchFinalId === branch.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <FileUp className="h-3 w-3" />
+                              )}
+                              <span>{String(idx + 1).padStart(2, '0')} Final Yükle</span>
+                              <input
+                                type="file"
+                                accept=".doc,.docx,.odt,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                className="hidden"
+                                onChange={(e) => void handleBranchFinalPick(branch.id, e)}
+                              />
+                            </label>
+                          )
+                        )}
+                      </div>
+                    )}
+
                     {/* Estimated completion date picker (syncs with Zaman Çizelgesi) */}
                     <label
                       className={`fey-pill flex items-center gap-1.5 border px-2.5 py-1 text-[11px] font-tnum cursor-pointer transition ${
@@ -1258,12 +1405,16 @@ export function DetailView({
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`fey-pill px-2 py-0.5 text-[10px] font-tnum font-semibold ${
-                          i === 0
+                          doc.kind === 'paper_final'
+                            ? 'bg-[#4ebe96]/20 text-[#4ebe96] border border-[#4ebe96]/60'
+                            : doc.kind === 'branch_final'
+                            ? 'bg-[#479ffa]/15 text-[#479ffa] border border-[#479ffa]/40'
+                            : i === 0
                             ? 'bg-[#4ebe96]/15 text-[#4ebe96] border border-[#4ebe96]/40'
                             : 'bg-white/[0.06] text-[#868f97]'
                         }`}
                       >
-                        v{doc.versionNumber} {i === 0 ? '· Güncel' : ''}
+                        {doc.badgeLabel} {doc.kind === 'task' && i === 0 ? '· Güncel' : ''}
                       </span>
                       <a
                         href={doc.url}
@@ -1597,7 +1748,66 @@ export function DetailView({
                   {journal.journalInfo ? ` · ${journal.journalInfo}` : ''}
                 </div>
               </div>
-              <span className="text-[12px] font-medium text-[#4ebe96]">Süreç başarıyla tamamlandı ✓</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {journal.finalAttachment ? (
+                  <span className="fey-pill inline-flex items-center gap-1.5 border border-[#4ebe96]/60 bg-[#0b0b0b]/60 pl-3 pr-1.5 py-1.5 text-[11.5px] font-medium text-[#4ebe96]">
+                    <a
+                      href={journal.finalAttachment.url}
+                      download={journal.finalAttachment.name}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="hover:underline"
+                    >
+                      {journal.finalAttachment.name}
+                    </a>
+                    <a
+                      href={journal.finalAttachment.url}
+                      download={journal.finalAttachment.name}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="p-0.5 hover:text-white"
+                      title="İndir"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </a>
+                    {(!journal.finalAttachment.uploadedBy ||
+                      journal.finalAttachment.uploadedBy.toLowerCase() === actorName.toLowerCase()) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`"${journal.finalAttachment?.name}" dosyasını silmek istediğine emin misin?`)) {
+                            void onDeletePaperFinalWord(journal.finalAttachment!)
+                          }
+                        }}
+                        className="p-0.5 text-[#868f97] hover:text-[#ffa16c] cursor-pointer"
+                        title="Sil"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </span>
+                ) : (
+                  <label
+                    className={`fey-btn-primary inline-flex items-center gap-1.5 px-4 py-1.5 text-[12px] font-medium cursor-pointer ${
+                      uploadingPaperFinal ? 'opacity-60 pointer-events-none' : ''
+                    }`}
+                    title={`Otomatik ad: ${item.title} - FINAL.docx`}
+                  >
+                    {uploadingPaperFinal ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4ebe96]" />
+                    ) : (
+                      <FileUp className="h-3.5 w-3.5 text-[#4ebe96]" />
+                    )}
+                    <span>Final Word Yükle</span>
+                    <input
+                      type="file"
+                      accept=".doc,.docx,.odt,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      className="hidden"
+                      onChange={(e) => void handlePaperFinalPick(e)}
+                    />
+                  </label>
+                )}
+              </div>
             </div>
           )}
 

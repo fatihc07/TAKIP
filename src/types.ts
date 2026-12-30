@@ -58,6 +58,7 @@ export interface Branch {
   isRevision?: boolean
   revisionRound?: number
   tasks: TaskItem[]
+  finalAttachment?: WordAttachment
 }
 
 export interface NeedItem {
@@ -98,6 +99,7 @@ export interface JournalState {
   round: number
   submittedAt?: string
   publishedAt?: string
+  finalAttachment?: WordAttachment
   history: JournalEvent[]
 }
 

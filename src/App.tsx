@@ -883,6 +883,107 @@ export default function App() {
                 `Word dosyası silindi: "${attachment.name}"`
               )
             }}
+            onUploadBranchFinalWord={async (branchId, file) => {
+              const branchIdx = selectedItem.branches.findIndex((b) => b.id === branchId)
+              const branch = branchIdx >= 0 ? selectedItem.branches[branchIdx] : undefined
+              const extMatch = file.name.match(/(\.[^.]+)$/)
+              const ext = extMatch ? extMatch[1].toLowerCase() : '.docx'
+              const brNum = String(Math.max(1, branchIdx + 1)).padStart(2, '0')
+              const cleanTitle = selectedItem.title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()
+              const displayName = `${cleanTitle} - ${brNum} - FINAL${ext}`
+
+              const attachment = await uploadWordFile({
+                file,
+                displayName,
+                itemId: selectedItem.id,
+                taskId: `branch_${branchId}_final`,
+                actorLogin: actorName,
+                versionNumber: 0,
+              })
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  branches: it.branches.map((b) =>
+                    b.id === branchId ? { ...b, finalAttachment: attachment } : b
+                  ),
+                }),
+                {
+                  type: 'task_done',
+                  message: `Bölüm Final Word yüklendi: ${displayName}${branch ? ` (${branch.title})` : ''}`,
+                }
+              )
+            }}
+            onDeleteBranchFinalWord={async (branchId, attachment) => {
+              if (
+                attachment.uploadedBy &&
+                attachment.uploadedBy.toLowerCase() !== actorName.toLowerCase()
+              ) {
+                return
+              }
+              await deleteWordFile(attachment.storagePath)
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  branches: it.branches.map((b) =>
+                    b.id === branchId ? { ...b, finalAttachment: undefined } : b
+                  ),
+                }),
+                undefined,
+                `Bölüm final Word dosyası silindi: "${attachment.name}"`
+              )
+            }}
+            onUploadPaperFinalWord={async (file) => {
+              const extMatch = file.name.match(/(\.[^.]+)$/)
+              const ext = extMatch ? extMatch[1].toLowerCase() : '.docx'
+              const cleanTitle = selectedItem.title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()
+              // Final after peer review: NO version number, just "<Makale Adı> - FINAL.docx"
+              const displayName = `${cleanTitle} - FINAL${ext}`
+
+              const attachment = await uploadWordFile({
+                file,
+                displayName,
+                itemId: selectedItem.id,
+                taskId: 'paper_final',
+                actorLogin: actorName,
+                versionNumber: 0,
+              })
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  journal: it.journal
+                    ? { ...it.journal, finalAttachment: attachment }
+                    : {
+                        status: 'yayinlandi',
+                        journalName: it.venue || '',
+                        round: 1,
+                        publishedAt: new Date().toISOString().slice(0, 10),
+                        finalAttachment: attachment,
+                        history: [],
+                      },
+                }),
+                {
+                  type: 'journal_event',
+                  message: `Makale FINAL Word yüklendi: ${displayName}`,
+                }
+              )
+            }}
+            onDeletePaperFinalWord={async (attachment) => {
+              if (
+                attachment.uploadedBy &&
+                attachment.uploadedBy.toLowerCase() !== actorName.toLowerCase()
+              ) {
+                return
+              }
+              await deleteWordFile(attachment.storagePath)
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  journal: it.journal ? { ...it.journal, finalAttachment: undefined } : undefined,
+                }),
+                undefined,
+                `Makale final Word dosyası silindi: "${attachment.name}"`
+              )
+            }}
             onAddNeed={(text, owner: OwnerRole) =>
               mutateSelectedItem(
                 (it, now) => ({
