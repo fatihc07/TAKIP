@@ -1,0 +1,213 @@
+@import "tailwindcss";
+
+@theme {
+  /* Fey Colors */
+  --color-fey-white: #ffffff;
+  --color-fey-ink: #0b0b0b;
+  --color-fey-charcoal: #191919;
+  --color-fey-obsidian: #131313;
+  --color-fey-graphite: #868f97;
+  --color-fey-mist: #cccccc;
+  --color-fey-smoke: #525252;
+  --color-fey-pale: #e6e6e6;
+  --color-fey-ash: #999999;
+  --color-fey-ember: #ffa16c;
+  --color-fey-signal: #479ffa;
+  --color-fey-growth: #4ebe96;
+  --color-fey-abyss: #000000;
+  --color-fey-frost: #b6d6ff;
+  --color-fey-volt: #d6fe51;
+
+  /* Typography */
+  --font-calibre: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Shadows */
+  --shadow-fey-xl: 0px 0px 44px 0px rgba(0, 0, 0, 0.8);
+  --shadow-fey-xl-2: 0px 0px 35px 0px rgba(0, 0, 0, 0.5);
+  --shadow-fey-glow: 0px 1px 0px 0px rgba(0, 0, 0, 0.85), 0px 0px 14px 0px rgba(255, 255, 255, 0.25);
+}
+
+:root {
+  color-scheme: dark;
+  --color-fey-white: #ffffff;
+  --color-fey-ink: #0b0b0b;
+  --color-fey-charcoal: #191919;
+  --color-fey-obsidian: #131313;
+  --color-fey-graphite: #868f97;
+  --color-fey-mist: #cccccc;
+  --color-fey-smoke: #525252;
+  --color-fey-pale: #e6e6e6;
+  --color-fey-ash: #999999;
+  --color-fey-ember: #ffa16c;
+  --gradient-fey-ember: linear-gradient(97.13deg, rgb(255, 161, 108) 8.47%, rgb(85, 27, 16) 108.41%);
+  --color-fey-signal: #479ffa;
+  --color-fey-growth: #4ebe96;
+  --color-fey-abyss: #000000;
+  --font-calibre: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-calibre);
+    background-color: var(--color-fey-ink);
+    color: var(--color-fey-white);
+    font-feature-settings: "ss01" on, "tnum" on;
+    min-height: 100vh;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+}
+
+.font-tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.fey-display {
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  line-height: 1.05;
+}
+
+.fey-heading {
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+
+.fey-card {
+  background-color: #191919;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0px 0px 44px 0px rgba(0, 0, 0, 0.8);
+}
+
+.fey-card-subtle {
+  background-color: #131313;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.fey-well {
+  background-color: #131313;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.fey-pill {
+  border-radius: 99px;
+  transition: all 160ms ease;
+}
+
+.fey-btn-primary {
+  border-radius: 99px;
+  background-color: #0b0b0b;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0px 1px 0px 0px rgba(0, 0, 0, 0.85), 0px 0px 14px 0px rgba(255, 255, 255, 0.18);
+  transition: all 180ms ease;
+}
+
+.fey-btn-primary:hover {
+  background-color: #131313;
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow: 0px 1px 0px 0px rgba(0, 0, 0, 0.85), 0px 0px 20px 0px rgba(255, 255, 255, 0.28);
+}
+
+.fey-btn-ghost {
+  border-radius: 99px;
+  background-color: transparent;
+  color: #cccccc;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: all 160ms ease;
+}
+
+.fey-btn-ghost:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.fey-nav-link {
+  border-radius: 99px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #868f97;
+  border-bottom: 1px solid transparent;
+  transition: color 160ms ease, border-color 160ms ease;
+}
+
+.fey-nav-link:hover {
+  color: #e6e6e6;
+}
+
+.fey-nav-link-active {
+  color: #ffffff;
+  border-radius: 0;
+  border-bottom: 1.5px solid #479ffa;
+}
+
+.fey-input {
+  background-color: #131313;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.fey-input::placeholder {
+  color: #6f7780;
+}
+
+.fey-input:focus {
+  border-color: #479ffa;
+  box-shadow: 0 0 0 2px rgba(71, 159, 250, 0.18);
+}
+
+.fey-overlay {
+  background-color: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(8px);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b0b0b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2c2c2c;
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #444444;
+}
+
+/* Clean fade-in animation */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-in {
+  animation: fadeInUp 220ms ease-out both;
+}
