@@ -603,53 +603,7 @@ export default function App() {
             onOpenItem={(id) => setSelectedItemId(id)}
           />
         ) : (
-          <div className="animate-in space-y-10">
-            {/* Hero Section */}
-            <section className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div>
-                <h1 className="fey-display text-[42px] md:text-[54px] text-white">
-                  {activeTab === 'makale' ? (
-                    <>
-                      Akademik <span className="text-[#ffa16c]">makaleler</span>.
-                    </>
-                  ) : activeTab === 'proje' ? (
-                    <>
-                      Aktif <span className="text-[#479ffa]">projeler</span>.
-                    </>
-                  ) : (
-                    <>
-                      Araştırmada <span className="text-[#ffa16c]">neredeyiz</span>.
-                    </>
-                  )}
-                </h1>
-                <p className="mt-3 text-[14px] md:text-[15px] text-[#868f97] max-w-[560px] leading-relaxed">
-                  Hoca ile yürütülen çalışmaların süreç dalları, tamamlanma yüzdeleri, beklenen ihtiyaçlar ve görüşme notları tek yerde.
-                </p>
-              </div>
-              <div className="flex items-center gap-2.5 shrink-0">
-                <button
-                  onClick={() => setGithubOpen(true)}
-                  className="fey-btn-ghost px-4 py-2 text-[12px] font-medium cursor-pointer"
-                >
-                  {ghUser ? 'Senkronize Et' : 'GitHub Bağla'}
-                </button>
-                <button
-                  onClick={() => {
-                    setEditingItem(null)
-                    setCreateOpen(true)
-                  }}
-                  className="fey-btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-[12px] font-medium cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  {activeTab === 'makale'
-                    ? 'Makale Oluştur'
-                    : activeTab === 'proje'
-                    ? 'Proje Oluştur'
-                    : 'Yeni Çalışma'}
-                </button>
-              </div>
-            </section>
-
+          <div className="animate-in space-y-8">
             {/* KPI Ticker Strip */}
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Overall Progress */}

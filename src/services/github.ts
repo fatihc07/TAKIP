@@ -1,6 +1,6 @@
 import type { GitHubConfig, GitHubUser, TrackerDatabase } from '../types'
 
-const STORAGE_DB_KEY = 'takip_database_v1'
+const STORAGE_DB_KEY = 'takip_database_v2'
 const STORAGE_GH_CONFIG_KEY = 'takip_github_config_v1'
 const STORAGE_GH_USER_KEY = 'takip_github_user_v1'
 
