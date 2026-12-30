@@ -41,7 +41,8 @@ interface DetailViewProps {
   onChangeStatus: (status: ItemStatus) => void
   onUpdateCurrentFocus: (focus: string) => void
   // Branches
-  onAddBranch: (title: string, description: string, owner: OwnerRole) => void
+  onAddBranch: (title: string, description: string, owner: OwnerRole, targetDate?: string) => void
+  onUpdateBranchTargetDate: (branchId: string, targetDate: string) => void
   onDeleteBranch: (branchId: string) => void
   onToggleBranchCollapse: (branchId: string) => void
   // Tasks
@@ -92,6 +93,7 @@ export function DetailView({
   onChangeStatus,
   onUpdateCurrentFocus,
   onAddBranch,
+  onUpdateBranchTargetDate,
   onDeleteBranch,
   onToggleBranchCollapse,
   onAddTask,
@@ -133,6 +135,7 @@ export function DetailView({
   const [branchTitle, setBranchTitle] = useState('')
   const [branchDesc, setBranchDesc] = useState('')
   const [branchOwner, setBranchOwner] = useState<OwnerRole>('Ortak')
+  const [branchTargetDate, setBranchTargetDate] = useState('')
 
   const [taskInputs, setTaskInputs] = useState<Record<string, string>>({})
   const [taskOwners, setTaskOwners] = useState<Record<string, OwnerRole>>({})
@@ -161,10 +164,11 @@ export function DetailView({
   const submitBranch = (e: React.FormEvent) => {
     e.preventDefault()
     if (!branchTitle.trim()) return
-    onAddBranch(branchTitle.trim(), branchDesc.trim(), branchOwner)
+    onAddBranch(branchTitle.trim(), branchDesc.trim(), branchOwner, branchTargetDate || undefined)
     setBranchTitle('')
     setBranchDesc('')
     setBranchOwner('Ortak')
+    setBranchTargetDate('')
     setShowNewBranch(false)
   }
 
@@ -689,13 +693,25 @@ export function DetailView({
               ))}
             </select>
           </div>
-          <input
-            type="text"
-            value={branchDesc}
-            onChange={(e) => setBranchDesc(e.target.value)}
-            placeholder="Kısa açıklama (opsiyonel)"
-            className="fey-input w-full px-3.5 py-2 text-[12.5px]"
-          />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input
+              type="text"
+              value={branchDesc}
+              onChange={(e) => setBranchDesc(e.target.value)}
+              placeholder="Kısa açıklama (opsiyonel)"
+              className="fey-input sm:col-span-2 px-3.5 py-2 text-[12.5px]"
+            />
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-[#868f97] shrink-0">Tahmini:</span>
+              <input
+                type="date"
+                value={branchTargetDate}
+                onChange={(e) => setBranchTargetDate(e.target.value)}
+                className="fey-input flex-1 px-2.5 py-2 text-[12px] font-tnum"
+                title="Tahmini bitirme tarihi"
+              />
+            </div>
+          </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -728,6 +744,7 @@ export function DetailView({
           item.branches.map((branch, idx) => {
             const bp = calcBranchProgress(branch)
             const isComplete = bp.total > 0 && bp.done === bp.total
+            const branchRem = daysRemaining(branch.targetDate)
             return (
               <section key={branch.id} className="fey-card overflow-hidden">
                 {/* Branch Header */}
@@ -772,8 +789,28 @@ export function DetailView({
                     </div>
                   </button>
 
-                  <div className="flex items-center gap-4 shrink-0">
-                    <div className="hidden sm:block w-24 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    {/* Estimated completion date picker (syncs with Zaman Çizelgesi) */}
+                    <label
+                      className={`fey-pill flex items-center gap-1.5 border px-2.5 py-1 text-[11px] font-tnum cursor-pointer transition ${
+                        !isComplete && branchRem !== null && branchRem < 0
+                          ? 'border-[#ffa16c]/40 bg-[#ffa16c]/10 text-[#ffa16c]'
+                          : branch.targetDate
+                          ? 'border-white/[0.12] bg-[#131313] text-[#cccccc]'
+                          : 'border-white/[0.08] bg-transparent text-[#6f7780] hover:text-[#cccccc]'
+                      }`}
+                      title="Tahmini bitirme tarihi (Zaman Çizelgesi ile senkron)"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Calendar className="h-3 w-3 shrink-0" />
+                      <input
+                        type="date"
+                        value={branch.targetDate ?? ''}
+                        onChange={(e) => onUpdateBranchTargetDate(branch.id, e.target.value)}
+                        className="bg-transparent outline-none text-[11px] font-tnum w-[108px] cursor-pointer"
+                      />
+                    </label>
+                    <div className="hidden sm:block w-20 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{

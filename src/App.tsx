@@ -467,15 +467,53 @@ export default function App() {
                 'Güncel durum notu düzenlendi.'
               )
             }
-            onAddBranch={(title, description, owner: OwnerRole) =>
+            onAddBranch={(title, description, owner: OwnerRole, targetDate?: string) =>
               mutateSelectedItem(
-                (it) => ({
-                  ...it,
-                  branches: [...it.branches, { id: uid('br'), title, description, owner, tasks: [] }],
-                }),
+                (it) => {
+                  const nextBranches = [
+                    ...it.branches,
+                    { id: uid('br'), title, description, owner, targetDate, tasks: [] },
+                  ]
+                  const latestTarget = nextBranches
+                    .map((b) => b.targetDate)
+                    .filter((d): d is string => Boolean(d))
+                    .sort()
+                    .pop()
+                  return {
+                    ...it,
+                    targetDate: latestTarget ?? it.targetDate,
+                    branches: nextBranches,
+                  }
+                },
                 { type: 'branch_added', message: `Yeni dal eklendi: "${title}"` }
               )
             }
+            onUpdateBranchTargetDate={(branchId, targetDate) => {
+              const targetBranch = selectedItem.branches.find((b) => b.id === branchId)
+              mutateSelectedItem(
+                (it) => {
+                  const nextBranches = it.branches.map((b) =>
+                    b.id === branchId ? { ...b, targetDate: targetDate || undefined } : b
+                  )
+                  const latestTarget = nextBranches
+                    .map((b) => b.targetDate)
+                    .filter((d): d is string => Boolean(d))
+                    .sort()
+                    .pop()
+                  return {
+                    ...it,
+                    targetDate: latestTarget ?? it.targetDate,
+                    branches: nextBranches,
+                  }
+                },
+                undefined,
+                targetBranch
+                  ? targetDate
+                    ? `${targetBranch.title} tahmini bitiş tarihi ${formatDateTR(targetDate, true)} olarak ayarlandı.`
+                    : `${targetBranch.title} tahmini bitiş tarihi kaldırıldı.`
+                  : 'Dal tahmini bitiş tarihi güncellendi.'
+              )
+            }}
             onDeleteBranch={(branchId) => {
               const target = selectedItem.branches.find((b) => b.id === branchId)
               mutateSelectedItem(

@@ -42,6 +42,7 @@ export interface Branch {
   collapsed?: boolean
   completedAt?: string
   completedBy?: string
+  targetDate?: string
   isRevision?: boolean
   revisionRound?: number
   tasks: TaskItem[]
