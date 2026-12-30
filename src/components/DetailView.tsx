@@ -542,11 +542,11 @@ export function DetailView({
                         <span className="font-tnum">
                           {need.resolved && need.resolvedAt ? (
                             <span className="text-[#4ebe96]/90">
-                              ✓ {formatDateTR(need.resolvedAt, true)}
+                              ✓ {formatDateTimeTR(need.resolvedAt)}
                               {need.resolvedBy ? ` · @${need.resolvedBy}` : ''}
                             </span>
                           ) : (
-                            formatDateTR(need.createdAt, true)
+                            formatDateTimeTR(need.createdAt)
                           )}
                         </span>
                       </div>
