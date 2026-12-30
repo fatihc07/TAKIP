@@ -9,10 +9,18 @@ import { Navbar } from './components/Navbar'
 import { TimelineView } from './components/TimelineView'
 import { INITIAL_SEED_DATA, buildTemplateBranches } from './data/seed'
 import {
+  getExistingPushSubscription,
+  registerServiceWorker,
+  sendPushEvent,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from './services/push'
+import {
   deleteWordFile,
   extractGitHubUser,
   fetchSharedWorkspace,
   isSupabaseConfigured,
+  listBackupSnapshots,
   saveBackupSnapshot,
   saveSharedWorkspace,
   signOutUser,
@@ -145,6 +153,9 @@ export default function App() {
   const [createOpen, setCreateOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<TrackedItem | null>(null)
   const [backupOpen, setBackupOpen] = useState(false)
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null)
+  const [pushSubscribed, setPushSubscribed] = useState(false)
+  const [pushNotice, setPushNotice] = useState('')
 
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle')
   const [syncError, setSyncError] = useState('')
@@ -251,6 +262,22 @@ export default function App() {
     }
   }, [ghUser])
 
+  // Load latest backup timestamp & initialize Service Worker / push subscription status
+  useEffect(() => {
+    if (!ghUser || !supabase) return
+    listBackupSnapshots(1)
+      .then((list) => {
+        if (list[0]?.created_at) setLastBackupAt(list[0].created_at)
+      })
+      .catch(() => {})
+
+    void registerServiceWorker().then(() => {
+      void getExistingPushSubscription().then((sub) => {
+        setPushSubscribed(Boolean(sub))
+      })
+    })
+  }, [ghUser])
+
   // Persist changes to shared Supabase Postgres workspace + local emergency backup + automatic cloud snapshots
   useEffect(() => {
     try {
@@ -277,9 +304,11 @@ export default function App() {
           if (nowMs - lastBackupAtRef.current > 30_000) {
             lastBackupAtRef.current = nowMs
             const latestMsg = db.activity[0]?.message || `Otomatik yedek (${db.items.length} çalışma)`
-            void saveBackupSnapshot(db, actorName, latestMsg).catch(() => {
-              // Silent if tracker_backups table isn't created yet
-            })
+            void saveBackupSnapshot(db, actorName, latestMsg)
+              .then(() => setLastBackupAt(new Date().toISOString()))
+              .catch(() => {
+                // Silent if tracker_backups table isn't created yet
+              })
           }
         })
         .catch((err) => {
@@ -301,7 +330,26 @@ export default function App() {
     setSyncState('idle')
   }
 
-  // Helper to commit DB changes + log activity
+  const handleTogglePush = async () => {
+    setPushNotice('')
+    try {
+      if (pushSubscribed) {
+        await unsubscribeFromPush()
+        setPushSubscribed(false)
+        setPushNotice('Sistem bildirimleri kapatıldı.')
+      } else {
+        await subscribeToPush(actorName)
+        setPushSubscribed(true)
+        setPushNotice('Sistem bildirimleri açıldı.')
+      }
+      window.setTimeout(() => setPushNotice(''), 3500)
+    } catch (err) {
+      setPushNotice(err instanceof Error ? err.message : 'Bildirim ayarı değiştirilemedi.')
+      window.setTimeout(() => setPushNotice(''), 5000)
+    }
+  }
+
+  // Helper to commit DB changes + log activity + trigger Web Push to other users
   const updateDb = useCallback(
     (
       updater: (prev: TrackerDatabase) => TrackerDatabase,
@@ -328,8 +376,15 @@ export default function App() {
           activity: nextActivity,
         }
       })
+      if (activity && ghUser) {
+        void sendPushEvent({
+          actorLogin: actorName,
+          title: `takip. · ${activity.itemTitle}`,
+          body: `@${actorName}: ${activity.message}`,
+        })
+      }
     },
-    [actorName]
+    [actorName, ghUser]
   )
 
   // Selected item
@@ -517,6 +572,9 @@ export default function App() {
           setCreateOpen(true)
         }}
         onOpenBackup={() => setBackupOpen(true)}
+        onTogglePush={() => void handleTogglePush()}
+        pushSubscribed={pushSubscribed}
+        lastBackupAt={lastBackupAt}
         onSignOut={() => void handleSignOut()}
         ghUser={ghUser}
         syncState={syncState}
@@ -525,6 +583,11 @@ export default function App() {
       />
 
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-3.5 py-6 sm:px-5 sm:py-8 md:px-6 md:py-10">
+        {pushNotice && (
+          <div className="mb-4 rounded-[12px] border border-white/[0.12] bg-[#191919] px-4 py-2.5 text-[12px] text-[#e6e6e6]">
+            {pushNotice}
+          </div>
+        )}
         {syncError && (
           <div className="mb-5 rounded-[12px] border border-[#ffa16c]/40 bg-[#ffa16c]/10 px-4 py-2.5 text-[12px] text-[#ffa16c] flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -1446,6 +1509,8 @@ export default function App() {
         onClose={() => setBackupOpen(false)}
         db={db}
         actorName={actorName}
+        lastBackupAt={lastBackupAt}
+        onBackupCreated={(iso) => setLastBackupAt(iso)}
         onRestoreDb={(nextDb, label) => {
           const now = new Date().toISOString()
           const restored: TrackerDatabase = {

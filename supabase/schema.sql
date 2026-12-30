@@ -111,6 +111,44 @@ create policy "tracker_backups_delete"
   to authenticated
   using (true);
 
+-- Web Push (sistem bildirimleri) abonelik tablosu
+create table if not exists public.push_subscriptions (
+  endpoint text primary key,
+  user_login text not null,
+  p256dh text not null,
+  auth text not null,
+  updated_at timestamptz not null default now()
+);
+
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "push_subs_select" on public.push_subscriptions;
+create policy "push_subs_select"
+  on public.push_subscriptions for select
+  to authenticated
+  using (true);
+
+drop policy if exists "push_subs_insert" on public.push_subscriptions;
+create policy "push_subs_insert"
+  on public.push_subscriptions for insert
+  to authenticated
+  with check (true);
+
+drop policy if exists "push_subs_update" on public.push_subscriptions;
+create policy "push_subs_update"
+  on public.push_subscriptions for update
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "push_subs_delete" on public.push_subscriptions;
+create policy "push_subs_delete"
+  on public.push_subscriptions for delete
+  to authenticated
+  using (true);
+
 -- (İsteğe Bağlı Güvenlik) İkiniz bir kez giriş yaptıktan sonra sadece 2 kullanıcıya
 -- kilitlemek isterseniz Authentication > Users tablosundan UUID'lerinizi kopyalayıp
 -- yukarıdaki policy USING/WITH CHECK ifadelerine şunu ekleyebilirsiniz:

@@ -25,10 +25,20 @@ interface BackupModalProps {
   onClose: () => void
   db: TrackerDatabase
   actorName: string
+  lastBackupAt: string | null
+  onBackupCreated: (iso: string) => void
   onRestoreDb: (nextDb: TrackerDatabase, label: string) => void
 }
 
-export function BackupModal({ open, onClose, db, actorName, onRestoreDb }: BackupModalProps) {
+export function BackupModal({
+  open,
+  onClose,
+  db,
+  actorName,
+  lastBackupAt,
+  onBackupCreated,
+  onRestoreDb,
+}: BackupModalProps) {
   const [snapshots, setSnapshots] = useState<BackupSnapshot[]>([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -42,6 +52,9 @@ export function BackupModal({ open, onClose, db, actorName, onRestoreDb }: Backu
     try {
       const list = await listBackupSnapshots(25)
       setSnapshots(list)
+      if (list[0]?.created_at) {
+        onBackupCreated(list[0].created_at)
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -51,7 +64,7 @@ export function BackupModal({ open, onClose, db, actorName, onRestoreDb }: Backu
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [onBackupCreated])
 
   useEffect(() => {
     if (!open) return
@@ -67,6 +80,7 @@ export function BackupModal({ open, onClose, db, actorName, onRestoreDb }: Backu
     setMessage('')
     try {
       await saveBackupSnapshot(db, actorName, `Manuel yedek (${db.items.length} çalışma)`)
+      onBackupCreated(new Date().toISOString())
       setMessage('Anlık bulut yedeği alındı.')
       await refresh()
     } catch (err) {
@@ -150,6 +164,31 @@ export function BackupModal({ open, onClose, db, actorName, onRestoreDb }: Backu
             aria-label="Kapat"
           >
             <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Last Backup Status Banner */}
+        <div className="rounded-[12px] border border-[#4ebe96]/25 bg-[#4ebe96]/8 px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-[10px] uppercase tracking-[0.08em] text-[#4ebe96] font-medium">
+              En Son Alınan Yedek
+            </div>
+            <div className="mt-0.5 text-[13px] font-medium text-white font-tnum">
+              {snapshots[0]?.created_at
+                ? `${formatDateTimeTR(snapshots[0].created_at)} · @${snapshots[0].created_by || 'sistem'}`
+                : lastBackupAt
+                ? formatDateTimeTR(lastBackupAt)
+                : 'Henüz bulut yedeği alınmadı'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleManualSnapshot()}
+            disabled={saving}
+            className="fey-btn-primary inline-flex items-center gap-1.5 px-4 py-1.5 text-[11.5px] font-medium cursor-pointer disabled:opacity-50"
+          >
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <DatabaseBackup className="h-3.5 w-3.5 text-[#4ebe96]" />}
+            Manuel Yedek Al
           </button>
         </div>
 

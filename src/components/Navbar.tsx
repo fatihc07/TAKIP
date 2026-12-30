@@ -1,5 +1,6 @@
-import { DatabaseBackup, LogOut, Plus, RefreshCw } from 'lucide-react'
+import { Bell, BellOff, DatabaseBackup, LogOut, Plus, RefreshCw } from 'lucide-react'
 import type { ActiveTab, GitHubUser } from '../types'
+import { formatDateTimeTR } from '../utils/metrics'
 import { APP_VERSION } from '../version'
 
 interface NavbarProps {
@@ -7,6 +8,9 @@ interface NavbarProps {
   onTabChange: (tab: ActiveTab) => void
   onOpenCreate: () => void
   onOpenBackup: () => void
+  onTogglePush: () => void
+  pushSubscribed: boolean
+  lastBackupAt?: string | null
   onSignOut: () => void
   ghUser: GitHubUser | null
   syncState: 'idle' | 'syncing' | 'synced' | 'error'
@@ -26,6 +30,9 @@ export function Navbar({
   onTabChange,
   onOpenCreate,
   onOpenBackup,
+  onTogglePush,
+  pushSubscribed,
+  lastBackupAt,
   onSignOut,
   ghUser,
   syncState,
@@ -118,12 +125,37 @@ export function Navbar({
 
           <button
             type="button"
+            onClick={onTogglePush}
+            className={`fey-btn-ghost flex items-center justify-center p-1.5 cursor-pointer ${
+              pushSubscribed ? 'border-[#4ebe96]/50 text-[#4ebe96]' : 'text-[#868f97]'
+            }`}
+            title={
+              pushSubscribed
+                ? 'Sistem bildirimleri açık (kapatmak için tıkla)'
+                : 'Sistem bildirimlerini aç'
+            }
+            aria-label="Bildirim ayarı"
+          >
+            {pushSubscribed ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenBackup}
             className="fey-btn-ghost flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium cursor-pointer"
-            title="Yedekler ve Geri Yükleme"
+            title={
+              lastBackupAt
+                ? `Son yedek: ${formatDateTimeTR(lastBackupAt)} (açmak için tıkla)`
+                : 'Yedekler ve Geri Yükleme'
+            }
           >
             <DatabaseBackup className="h-3.5 w-3.5 text-[#4ebe96]" />
             <span className="hidden sm:inline">Yedek</span>
+            {lastBackupAt && (
+              <span className="hidden lg:inline text-[10px] font-tnum text-[#868f97]">
+                {formatDateTimeTR(lastBackupAt)}
+              </span>
+            )}
           </button>
 
           <button
