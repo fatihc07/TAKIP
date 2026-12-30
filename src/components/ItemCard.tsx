@@ -21,6 +21,14 @@ const STATUS_META = {
   tamamlandi: { label: 'Tamamlandı', dot: 'bg-[#4ebe96]', text: 'text-[#4ebe96]' },
 }
 
+function formatBranchChipLabel(title: string): string {
+  const lower = title.toLowerCase()
+  if (lower.includes('materyal') && lower.includes('metot')) {
+    return 'Materyal Metot'
+  }
+  return title.split(' ')[0]
+}
+
 export function ItemCard({ item, onOpen }: ItemCardProps) {
   const progress = calcItemProgress(item)
   const openNeeds = countOpenNeeds(item)
@@ -131,7 +139,7 @@ export function ItemCard({ item, onOpen }: ItemCardProps) {
                       : 'border-white/[0.06] bg-transparent text-[#6f7780]'
                   }`}
                 >
-                  <span className="max-w-[90px] truncate">{branch.title.split(' ')[0]}</span>
+                  <span className="max-w-[120px] truncate">{formatBranchChipLabel(branch.title)}</span>
                   <span>{bp.percent}%</span>
                 </span>
               )
