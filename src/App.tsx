@@ -437,6 +437,7 @@ export default function App() {
               history: [],
             }
           : undefined,
+      createdBy: actorName,
       lastUpdatedBy: actorName,
       lastUpdateMessage: `Yeni ${payload.type === 'makale' ? 'makale' : 'proje'} oluşturuldu.`,
       createdAt: now,
@@ -542,6 +543,10 @@ export default function App() {
               setCreateOpen(true)
             }}
             onDeleteItem={() => {
+              const creator = selectedItem.createdBy || selectedItem.collaborators?.[0]
+              if (creator && creator.toLowerCase() !== actorName.toLowerCase()) {
+                return
+              }
               const id = selectedItem.id
               updateDb((prev) => ({
                 ...prev,

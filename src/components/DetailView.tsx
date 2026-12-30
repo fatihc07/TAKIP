@@ -131,6 +131,8 @@ export function DetailView({
   const openNeeds = item.needs.filter((n) => !n.resolved)
   const allBranchesDone = progress.total > 0 && progress.done === progress.total
   const journal = item.journal
+  const creator = item.createdBy || item.collaborators?.[0] || ''
+  const canDeleteItem = !creator || creator.toLowerCase() === actorName.toLowerCase()
 
   // Build live owner list from real GitHub members (no hardcoded "Sen" / "Hoca")
   const ownerOptions: string[] = Array.from(
@@ -367,17 +369,27 @@ export function DetailView({
             <Pencil className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Düzenle</span>
           </button>
-          <button
-            onClick={() => {
-              if (window.confirm(`"${item.title}" çalışmasını silmek istediğine emin misin?`)) {
-                onDeleteItem()
-              }
-            }}
-            className="fey-btn-ghost inline-flex items-center justify-center p-2 text-[#868f97] hover:text-[#ffa16c] hover:border-[#ffa16c]/40 cursor-pointer"
-            title="Sil"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {canDeleteItem ? (
+            <button
+              onClick={() => {
+                if (window.confirm(`"${item.title}" çalışmasını silmek istediğine emin misin?`)) {
+                  onDeleteItem()
+                }
+              }}
+              className="fey-btn-ghost inline-flex items-center justify-center p-2 text-[#868f97] hover:text-[#ffa16c] hover:border-[#ffa16c]/40 cursor-pointer"
+              title="Çalışmayı sil"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <span
+              className="fey-pill inline-flex items-center gap-1 border border-white/[0.08] bg-[#131313] px-2.5 py-1.5 text-[11px] text-[#6f7780] cursor-not-allowed"
+              title={`Yalnızca oluşturan (@${creator}) bu çalışmayı silebilir.`}
+            >
+              <Lock className="h-3 w-3" />
+              <span className="hidden sm:inline">@{creator}</span>
+            </span>
+          )}
         </div>
       </div>
 
