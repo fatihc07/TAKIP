@@ -32,6 +32,7 @@ function formatBranchChipLabel(title: string): string {
 export function ItemCard({ item, onOpen }: ItemCardProps) {
   const progress = calcItemProgress(item)
   const openNeeds = countOpenNeeds(item)
+  const latestOpenNeed = item.needs.find((n) => !n.resolved) ?? null
   const activeBranch = getActiveBranch(item)
   const statusMeta =
     item.journal?.status === 'yayinlandi'
@@ -72,9 +73,24 @@ export function ItemCard({ item, onOpen }: ItemCardProps) {
         <h3 className="fey-heading text-[19px] text-white mb-2 line-clamp-2">
           {item.title}
         </h3>
-        <p className="text-[13px] leading-relaxed text-[#868f97] line-clamp-2 mb-4">
-          {item.summary}
-        </p>
+        {item.summary && (
+          <p className="text-[13px] leading-relaxed text-[#868f97] line-clamp-2 mb-4">
+            {item.summary}
+          </p>
+        )}
+
+        {/* Latest Open Need (only rendered when one exists) */}
+        {latestOpenNeed && (
+          <div className="mb-4 rounded-[10px] border border-[#ffa16c]/25 bg-[#ffa16c]/8 px-3 py-2 text-[11.5px] leading-snug">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="h-3.5 w-3.5 text-[#ffa16c] shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <span className="text-[#ffa16c] font-medium">En son istenen: </span>
+                <span className="text-[#e6e6e6] line-clamp-2">{latestOpenNeed.text}</span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Meta line */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#868f97] mb-5">
