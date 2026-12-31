@@ -7,6 +7,7 @@ import { DetailView } from './components/DetailView'
 import { ItemCard } from './components/ItemCard'
 import { LoginPage } from './components/LoginPage'
 import { Navbar } from './components/Navbar'
+import { ReportModal } from './components/ReportModal'
 import { TimelineView } from './components/TimelineView'
 import { isAdminUser } from './config'
 import { INITIAL_SEED_DATA, buildTemplateBranches } from './data/seed'
@@ -156,6 +157,7 @@ export default function App() {
   const [createOpen, setCreateOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<TrackedItem | null>(null)
   const [backupOpen, setBackupOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null)
   const [pushSubscribed, setPushSubscribed] = useState(false)
   const [pushNotice, setPushNotice] = useState('')
@@ -585,6 +587,7 @@ export default function App() {
           setCreateOpen(true)
         }}
         onOpenBackup={() => setBackupOpen(true)}
+        onOpenReport={() => setReportOpen(true)}
         onTogglePush={() => void handleTogglePush()}
         pushSubscribed={pushSubscribed}
         lastBackupAt={lastBackupAt}
@@ -596,7 +599,7 @@ export default function App() {
         onBackHome={() => setSelectedItemId(null)}
       />
 
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-3.5 py-6 sm:px-5 sm:py-8 md:px-6 md:py-10">
+      <main className="no-print mx-auto w-full max-w-[1200px] flex-1 px-3.5 py-6 sm:px-5 sm:py-8 md:px-6 md:py-10">
         {pushNotice && (
           <div className="mb-4 rounded-[12px] border border-white/[0.12] bg-[#191919] px-4 py-2.5 text-[12px] text-[#e6e6e6]">
             {pushNotice}
@@ -1544,7 +1547,7 @@ export default function App() {
       </main>
 
       {/* Subtle Footer */}
-      <footer className="border-t border-white/[0.05] mt-16">
+      <footer className="no-print border-t border-white/[0.05] mt-16">
         <div className="mx-auto flex max-w-[1200px] flex-col sm:flex-row items-center justify-between gap-2 px-5 py-6 md:px-6 text-[11px] text-[#6f7780]">
           <span>
             <strong className="text-[#cccccc] font-semibold">takip.</strong> — Ortak makale ve proje takip arayüzü
@@ -1570,6 +1573,13 @@ export default function App() {
           setEditingItem(null)
         }}
         onSave={handleSaveItem}
+      />
+
+      <ReportModal
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        db={db}
+        actorName={actorName}
       />
 
       <BackupModal

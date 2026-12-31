@@ -1,4 +1,4 @@
-import { Bell, BellOff, DatabaseBackup, LogOut, Plus, RefreshCw } from 'lucide-react'
+import { Bell, BellOff, DatabaseBackup, FileText, LogOut, Plus, RefreshCw } from 'lucide-react'
 import type { ActiveTab, GitHubUser } from '../types'
 import { formatDateTimeTR } from '../utils/metrics'
 import { APP_VERSION } from '../version'
@@ -8,6 +8,7 @@ interface NavbarProps {
   onTabChange: (tab: ActiveTab) => void
   onOpenCreate: () => void
   onOpenBackup: () => void
+  onOpenReport: () => void
   onTogglePush: () => void
   pushSubscribed: boolean
   lastBackupAt?: string | null
@@ -31,6 +32,7 @@ export function Navbar({
   onTabChange,
   onOpenCreate,
   onOpenBackup,
+  onOpenReport,
   onTogglePush,
   pushSubscribed,
   lastBackupAt,
@@ -45,7 +47,7 @@ export function Navbar({
     ? [...BASE_NAV_ITEMS, { id: 'hareket' as ActiveTab, label: 'Hareketler' }]
     : BASE_NAV_ITEMS
   return (
-    <header className="w-full border-b border-white/[0.06] bg-[#0b0b0b]/90 backdrop-blur-md sticky top-0 z-30">
+    <header className="no-print w-full border-b border-white/[0.06] bg-[#0b0b0b]/90 backdrop-blur-md sticky top-0 z-30">
       <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-2 sm:gap-4 px-3.5 py-3 sm:px-5 sm:py-4 md:px-6">
         {/* Brand */}
         <button
@@ -142,6 +144,17 @@ export function Navbar({
             aria-label="Bildirim ayarı"
           >
             {pushSubscribed ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenReport}
+            className="fey-btn-ghost flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium cursor-pointer"
+            title="Haftalık Özet / PDF Rapor"
+            aria-label="Rapor"
+          >
+            <FileText className="h-3.5 w-3.5 text-[#479ffa]" />
+            <span className="hidden sm:inline">Rapor</span>
           </button>
 
           <button
