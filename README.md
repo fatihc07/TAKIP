@@ -1,7 +1,7 @@
 # takip. — Akademik Makale ve Proje Takip Sistemi
 
 > **Canlı Uygulama:** https://fatihc07.github.io/TAKIP/  
-> **Güncel Sürüm:** `v2.8` (`src/version.ts`)  
+> **Güncel Sürüm:** `v2.9` (`src/version.ts`)  
 > **Tasarım Sistemi:** Fey (mat siyah `#0b0b0b`, `#191919` kartlar, `#131313` kuyular, `Inter` `ss01` + `tnum`, `99px` pill kontroller, `#ffa16c` Ember, `#479ffa` Signal, `#4ebe96` Growth)
 
 ## Özellikler
@@ -25,6 +25,7 @@
 - **Admin Özel Hareket Geçmişi (`Hareketler` sekmesi):** `Zaman Çizelgesi`nden ayrılmıştır; yalnızca admin (`fatihc07`, `src/config.ts`) görebilir.
 - **Dal Bazlı Dosya Klasörü / Bohça (`Klasör`):** 5 ana adım veya boş şablondaki her dalın kendine ait klasörü vardır; PDF, Word, sunum, Excel, görsel vb. her dosya eklenip indirilebilir.
 - **Haftalık Özet / PDF Rapor (`Rapor`):** Son 7 gün, tüm geçmiş veya tek çalışma bazlı A4 PDF çıktısı ve tek tıkla metin kopyalama.
+- **İzole Oda Sistemi (`Odalar`):** Farklı hocalar için birbirinden tamamen yalıtılmış odalar; davet kodu (`TK-XXXX`) ile katılım (`supabase/rooms_migration.sql`).
 - **3 Katmanlı Yedekleme:**
   - Otomatik bulut yedek geçmişi (`public.tracker_backups`) + Navbar'da son yedek tarihi/saati + `Manuel Yedek Al`
   - Yerel acil yedek (`localStorage: takip_emergency_backup_v1`)

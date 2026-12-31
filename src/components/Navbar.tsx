@@ -1,4 +1,4 @@
-import { Bell, BellOff, DatabaseBackup, FileText, LogOut, Plus, RefreshCw } from 'lucide-react'
+import { Bell, BellOff, DatabaseBackup, FileText, LogOut, Plus, RefreshCw, Users } from 'lucide-react'
 import type { ActiveTab, GitHubUser } from '../types'
 import { formatDateTimeTR } from '../utils/metrics'
 import { APP_VERSION } from '../version'
@@ -9,6 +9,8 @@ interface NavbarProps {
   onOpenCreate: () => void
   onOpenBackup: () => void
   onOpenReport: () => void
+  onOpenRooms: () => void
+  activeRoomName: string
   onTogglePush: () => void
   pushSubscribed: boolean
   lastBackupAt?: string | null
@@ -33,6 +35,8 @@ export function Navbar({
   onOpenCreate,
   onOpenBackup,
   onOpenReport,
+  onOpenRooms,
+  activeRoomName,
   onTogglePush,
   pushSubscribed,
   lastBackupAt,
@@ -49,25 +53,37 @@ export function Navbar({
   return (
     <header className="no-print w-full border-b border-white/[0.06] bg-[#0b0b0b]/90 backdrop-blur-md sticky top-0 z-30">
       <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-2 sm:gap-4 px-3.5 py-3 sm:px-5 sm:py-4 md:px-6">
-        {/* Brand */}
-        <button
-          onClick={() => {
-            onBackHome()
-            onTabChange('genel')
-          }}
-          className="flex items-center gap-2 text-left group cursor-pointer shrink-0"
-          aria-label="Ana sayfa"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-white/15 bg-[#191919] transition group-hover:border-white/30">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#4ebe96]" />
-          </span>
-          <span className="text-[19px] font-bold tracking-[-0.06em] text-white">
-            takip<span className="text-[#ffa16c]">.</span>
-          </span>
-          <span className="fey-pill border border-white/[0.1] bg-[#131313] px-1.5 py-0.5 text-[9.5px] font-tnum font-medium text-[#868f97]">
-            {APP_VERSION}
-          </span>
-        </button>
+        {/* Brand + Room Switcher */}
+        <div className="flex items-center gap-2 shrink-0 min-w-0">
+          <button
+            onClick={() => {
+              onBackHome()
+              onTabChange('genel')
+            }}
+            className="flex items-center gap-2 text-left group cursor-pointer shrink-0"
+            aria-label="Ana sayfa"
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-white/15 bg-[#191919] transition group-hover:border-white/30">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#4ebe96]" />
+            </span>
+            <span className="text-[19px] font-bold tracking-[-0.06em] text-white">
+              takip<span className="text-[#ffa16c]">.</span>
+            </span>
+            <span className="fey-pill border border-white/[0.1] bg-[#131313] px-1.5 py-0.5 text-[9.5px] font-tnum font-medium text-[#868f97]">
+              {APP_VERSION}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenRooms}
+            className="fey-pill inline-flex items-center gap-1.5 border border-white/[0.1] bg-[#131313] px-2.5 py-1 text-[11px] font-medium text-[#cccccc] hover:border-[#479ffa]/50 hover:text-white cursor-pointer max-w-[130px] sm:max-w-[170px]"
+            title="Oda değiştir / yeni oda oluştur"
+          >
+            <Users className="h-3 w-3 text-[#479ffa] shrink-0" />
+            <span className="truncate">{activeRoomName}</span>
+          </button>
+        </div>
 
         {/* Center Nav */}
         <nav className="hidden md:flex items-center gap-2">

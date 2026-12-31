@@ -1,5 +1,5 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
-import type { BranchFile, GitHubUser, TrackerDatabase, WordAttachment } from '../types'
+import type { BranchFile, GitHubUser, RoomInfo, TrackerDatabase, WordAttachment } from '../types'
 import { uid } from '../utils/metrics'
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || ''
@@ -61,12 +61,12 @@ export async function signOutUser(): Promise<void> {
   await supabase.auth.signOut()
 }
 
-export async function fetchSharedWorkspace(): Promise<TrackerDatabase | null> {
+export async function fetchSharedWorkspace(roomId = 'shared'): Promise<TrackerDatabase | null> {
   if (!supabase) return null
   const { data, error } = await supabase
     .from('tracker_workspace')
     .select('data')
-    .eq('id', 'shared')
+    .eq('id', roomId)
     .maybeSingle()
 
   if (error) {
@@ -78,12 +78,13 @@ export async function fetchSharedWorkspace(): Promise<TrackerDatabase | null> {
 
 export async function saveSharedWorkspace(
   db: TrackerDatabase,
-  actorLogin: string
+  actorLogin: string,
+  roomId = 'shared'
 ): Promise<void> {
   if (!supabase) return
   const { error } = await supabase.from('tracker_workspace').upsert(
     {
-      id: 'shared',
+      id: roomId,
       data: db,
       updated_at: new Date().toISOString(),
       updated_by: actorLogin,
@@ -96,18 +97,19 @@ export async function saveSharedWorkspace(
 }
 
 export function subscribeSharedWorkspace(
+  roomId: string,
   onUpdate: (db: TrackerDatabase) => void
 ): () => void {
   if (!supabase) return () => {}
   const channel = supabase
-    .channel('takip_shared_workspace')
+    .channel(`takip_room_${roomId}`)
     .on(
       'postgres_changes',
       {
         event: '*',
         schema: 'public',
         table: 'tracker_workspace',
-        filter: 'id=eq.shared',
+        filter: `id=eq.${roomId}`,
       },
       (payload) => {
         const next = (payload.new as { data?: TrackerDatabase } | null)?.data
@@ -121,6 +123,83 @@ export function subscribeSharedWorkspace(
   return () => {
     void supabase.removeChannel(channel)
   }
+}
+
+function generateInviteCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  let out = ''
+  for (let i = 0; i < 4; i += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)]
+  }
+  return `TK-${out}`
+}
+
+export async function listUserRooms(): Promise<RoomInfo[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('tracker_rooms')
+    .select('id, name, invite_code, created_by, created_at')
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    throw new Error(error.message)
+  }
+  return (data ?? []) as RoomInfo[]
+}
+
+export async function createRoom(name: string, actorLogin: string): Promise<RoomInfo> {
+  if (!supabase) throw new Error('Supabase bağlantısı aktif değil.')
+  const invite_code = generateInviteCode()
+  const { data, error } = await supabase
+    .from('tracker_rooms')
+    .insert({ name: name.trim(), invite_code, created_by: actorLogin })
+    .select('id, name, invite_code, created_by, created_at')
+    .single()
+
+  if (error) throw new Error(error.message)
+
+  // Add creator to room members
+  const { error: memErr } = await supabase.from('tracker_room_members').insert({
+    room_id: data.id,
+    user_login: actorLogin,
+  })
+  if (memErr) throw new Error(memErr.message)
+
+  // Initialize empty isolated workspace for this room
+  await supabase.from('tracker_workspace').upsert(
+    {
+      id: data.id,
+      data: {
+        version: 2,
+        updatedAt: new Date().toISOString(),
+        updatedBy: actorLogin,
+        members: [],
+        items: [],
+        activity: [],
+      },
+      updated_at: new Date().toISOString(),
+      updated_by: actorLogin,
+    },
+    { onConflict: 'id' }
+  )
+
+  return data as RoomInfo
+}
+
+export async function joinRoomByCode(code: string, actorLogin: string): Promise<RoomInfo> {
+  if (!supabase) throw new Error('Supabase bağlantısı aktif değil.')
+  const { data, error } = await supabase.rpc('join_room_by_code', {
+    p_code: code.trim(),
+    p_login: actorLogin,
+  })
+  if (error) throw new Error(error.message)
+  return data as RoomInfo
+}
+
+export async function deleteRoom(roomId: string): Promise<void> {
+  if (!supabase) return
+  const { error } = await supabase.from('tracker_rooms').delete().eq('id', roomId)
+  if (error) throw new Error(error.message)
 }
 
 export const WORD_BUCKET = 'takip-docs'

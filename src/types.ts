@@ -175,4 +175,13 @@ export interface GitHubUser {
   html_url: string
 }
 
+export interface RoomInfo {
+  id: string
+  name: string
+  invite_code: string
+  created_by: string
+  created_at: string
+  member_count?: number
+}
+
 export type ActiveTab = 'genel' | 'makale' | 'proje' | 'zaman' | 'hareket'

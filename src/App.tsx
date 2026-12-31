@@ -8,6 +8,7 @@ import { ItemCard } from './components/ItemCard'
 import { LoginPage } from './components/LoginPage'
 import { Navbar } from './components/Navbar'
 import { ReportModal } from './components/ReportModal'
+import { RoomsModal } from './components/RoomsModal'
 import { TimelineView } from './components/TimelineView'
 import { isAdminUser } from './config'
 import { INITIAL_SEED_DATA, buildTemplateBranches } from './data/seed'
@@ -19,11 +20,15 @@ import {
   unsubscribeFromPush,
 } from './services/push'
 import {
+  createRoom,
+  deleteRoom,
   deleteWordFile,
   extractGitHubUser,
   fetchSharedWorkspace,
   isSupabaseConfigured,
+  joinRoomByCode,
   listBackupSnapshots,
+  listUserRooms,
   saveBackupSnapshot,
   saveSharedWorkspace,
   signOutUser,
@@ -42,6 +47,7 @@ import type {
   MemberInfo,
   OwnerRole,
   Priority,
+  RoomInfo,
   TrackedItem,
   TrackerDatabase,
 } from './types'
@@ -158,6 +164,16 @@ export default function App() {
   const [editingItem, setEditingItem] = useState<TrackedItem | null>(null)
   const [backupOpen, setBackupOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
+  const [roomsOpen, setRoomsOpen] = useState(false)
+  const [rooms, setRooms] = useState<RoomInfo[]>([])
+  const [roomsSetupMissing, setRoomsSetupMissing] = useState(false)
+  const [activeRoomId, setActiveRoomId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('takip_active_room_id') || 'shared'
+    } catch {
+      return 'shared'
+    }
+  })
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null)
   const [pushSubscribed, setPushSubscribed] = useState(false)
   const [pushNotice, setPushNotice] = useState('')
@@ -200,7 +216,35 @@ export default function App() {
     }
   }, [])
 
-  // Load shared workspace & subscribe to real-time updates once signed in
+  const activeRoomName =
+    activeRoomId === 'shared'
+      ? 'Ana Oda'
+      : rooms.find((r) => r.id === activeRoomId)?.name || 'Oda'
+
+  const handleSelectRoom = (roomId: string) => {
+    setSelectedItemId(null)
+    setActiveRoomId(roomId)
+    try {
+      localStorage.setItem('takip_active_room_id', roomId)
+    } catch {
+      // ignore
+    }
+  }
+
+  // Load user's private rooms once signed in
+  useEffect(() => {
+    if (!ghUser || !supabase) return
+    listUserRooms()
+      .then((list) => {
+        setRooms(list)
+        setRoomsSetupMissing(false)
+      })
+      .catch(() => {
+        setRoomsSetupMissing(true)
+      })
+  }, [ghUser])
+
+  // Load active room workspace & subscribe to real-time updates
   useEffect(() => {
     if (!ghUser || !supabase) return
 
@@ -208,7 +252,7 @@ export default function App() {
     setSyncState('syncing')
     setSyncError('')
 
-    fetchSharedWorkspace()
+    fetchSharedWorkspace(activeRoomId)
       .then((remote) => {
         if (!active) return
         const base: TrackerDatabase =
@@ -255,7 +299,7 @@ export default function App() {
         setSyncError(err instanceof Error ? err.message : 'Ortak veritabanı okunamadı.')
       })
 
-    const unsubscribe = subscribeSharedWorkspace((nextRemote) => {
+    const unsubscribe = subscribeSharedWorkspace(activeRoomId, (nextRemote) => {
       if (!active) return
       setDb((current) => {
         if (nextRemote.updatedAt === current.updatedAt) return current
@@ -274,7 +318,7 @@ export default function App() {
       active = false
       unsubscribe()
     }
-  }, [ghUser])
+  }, [ghUser, activeRoomId])
 
   // Load latest backup timestamp & initialize Service Worker / push subscription status
   useEffect(() => {
@@ -309,7 +353,7 @@ export default function App() {
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
     setSyncState('syncing')
     saveTimerRef.current = window.setTimeout(() => {
-      saveSharedWorkspace(db, actorName)
+      saveSharedWorkspace(db, actorName, activeRoomId)
         .then(() => {
           setSyncState('synced')
           setSyncError('')
@@ -588,6 +632,8 @@ export default function App() {
         }}
         onOpenBackup={() => setBackupOpen(true)}
         onOpenReport={() => setReportOpen(true)}
+        onOpenRooms={() => setRoomsOpen(true)}
+        activeRoomName={activeRoomName}
         onTogglePush={() => void handleTogglePush()}
         pushSubscribed={pushSubscribed}
         lastBackupAt={lastBackupAt}
@@ -1573,6 +1619,35 @@ export default function App() {
           setEditingItem(null)
         }}
         onSave={handleSaveItem}
+      />
+
+      <RoomsModal
+        open={roomsOpen}
+        onClose={() => setRoomsOpen(false)}
+        rooms={rooms}
+        activeRoomId={activeRoomId}
+        actorName={actorName}
+        setupMissing={roomsSetupMissing}
+        onSelectRoom={handleSelectRoom}
+        onCreateRoom={async (name) => {
+          const room = await createRoom(name, actorName)
+          setRooms((prev) => [room, ...prev])
+          handleSelectRoom(room.id)
+        }}
+        onJoinRoom={async (code) => {
+          const room = await joinRoomByCode(code, actorName)
+          setRooms((prev) =>
+            prev.some((r) => r.id === room.id) ? prev : [room, ...prev]
+          )
+          handleSelectRoom(room.id)
+        }}
+        onDeleteRoom={async (room) => {
+          await deleteRoom(room.id)
+          setRooms((prev) => prev.filter((r) => r.id !== room.id))
+          if (activeRoomId === room.id) {
+            handleSelectRoom('shared')
+          }
+        }}
       />
 
       <ReportModal
