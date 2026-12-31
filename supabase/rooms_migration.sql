@@ -43,17 +43,44 @@ alter table public.tracker_rooms enable row level security;
 alter table public.tracker_room_members enable row level security;
 alter table public.tracker_workspace enable row level security;
 
--- tracker_rooms: Sadece üyesi olunan odalar görülebilir
+-- RLS sonsuz döngü (infinite recursion) önleyici yardımcı fonksiyonlar
+create or replace function public.is_room_member(p_room_id uuid)
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.tracker_room_members
+    where room_id = p_room_id and user_id = auth.uid()
+  );
+$$;
+
+create or replace function public.is_room_owner(p_room_id uuid)
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.tracker_rooms
+    where id = p_room_id and owner_id = auth.uid()
+  );
+$$;
+
+grant execute on function public.is_room_member(uuid) to authenticated;
+grant execute on function public.is_room_owner(uuid) to authenticated;
+
+-- tracker_rooms: Sadece üyesi veya sahibi olunan odalar görülebilir
 drop policy if exists "rooms_select_member" on public.tracker_rooms;
 create policy "rooms_select_member"
   on public.tracker_rooms for select
   to authenticated
   using (
     owner_id = (select auth.uid())
-    or exists (
-      select 1 from public.tracker_room_members m
-      where m.room_id = id and m.user_id = (select auth.uid())
-    )
+    or public.is_room_member(id)
   );
 
 drop policy if exists "rooms_insert_authenticated" on public.tracker_rooms;
@@ -66,18 +93,8 @@ drop policy if exists "rooms_update_creator" on public.tracker_rooms;
 create policy "rooms_update_creator"
   on public.tracker_rooms for update
   to authenticated
-  using (
-    exists (
-      select 1 from public.tracker_room_members m
-      where m.room_id = id and m.user_id = (select auth.uid())
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.tracker_room_members m
-      where m.room_id = id and m.user_id = (select auth.uid())
-    )
-  );
+  using (public.is_room_member(id))
+  with check (public.is_room_member(id));
 
 drop policy if exists "rooms_delete_creator" on public.tracker_rooms;
 create policy "rooms_delete_creator"
@@ -85,18 +102,15 @@ create policy "rooms_delete_creator"
   to authenticated
   using (owner_id = (select auth.uid()));
 
--- tracker_room_members: Kendi üyeliğini ve üye olduğu odaların üyelerini gör
+-- tracker_room_members: Kendi üyeliğini veya üye/sahip olduğu odaların üyelerini gör (sonsuz döngüsüz!)
 drop policy if exists "room_members_select" on public.tracker_room_members;
 create policy "room_members_select"
   on public.tracker_room_members for select
   to authenticated
   using (
     user_id = (select auth.uid())
-    or exists (
-      select 1 from public.tracker_room_members me
-      where me.room_id = tracker_room_members.room_id
-        and me.user_id = (select auth.uid())
-    )
+    or public.is_room_owner(room_id)
+    or public.is_room_member(room_id)
   );
 
 drop policy if exists "room_members_insert_self" on public.tracker_room_members;
@@ -170,16 +184,14 @@ create table if not exists public.tracker_room_requests (
 grant select, insert, update, delete on public.tracker_room_requests to authenticated;
 alter table public.tracker_room_requests enable row level security;
 
+-- tracker_room_requests: RLS (sonsuz döngüsüz)
 drop policy if exists "room_requests_select" on public.tracker_room_requests;
 create policy "room_requests_select"
   on public.tracker_room_requests for select
   to authenticated
   using (
     requester_id = (select auth.uid())
-    or exists (
-      select 1 from public.tracker_rooms r
-      where r.id = room_id and r.owner_id = (select auth.uid())
-    )
+    or public.is_room_owner(room_id)
   );
 
 drop policy if exists "room_requests_insert_self" on public.tracker_room_requests;
