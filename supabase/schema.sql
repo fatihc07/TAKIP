@@ -50,35 +50,12 @@ create policy "tracker_update_authenticated"
 -- Realtime (canlı senkronizasyon) etkinleştirme
 alter publication supabase_realtime add table public.tracker_workspace;
 
--- Word dosyaları (.docx / .doc) için Storage bucket ve erişim politikaları
+-- Word dosyaları (.docx / .doc) ve klasör dosyaları için PRIVATE Storage bucket
 insert into storage.buckets (id, name, public)
-values ('takip-docs', 'takip-docs', true)
-on conflict (id) do nothing;
+values ('takip-docs', 'takip-docs', false)
+on conflict (id) do update set public = false;
 
-drop policy if exists "takip_docs_select" on storage.objects;
-create policy "takip_docs_select"
-  on storage.objects for select
-  to authenticated, anon
-  using (bucket_id = 'takip-docs');
-
-drop policy if exists "takip_docs_insert" on storage.objects;
-create policy "takip_docs_insert"
-  on storage.objects for insert
-  to authenticated
-  with check (bucket_id = 'takip-docs');
-
-drop policy if exists "takip_docs_update" on storage.objects;
-create policy "takip_docs_update"
-  on storage.objects for update
-  to authenticated
-  using (bucket_id = 'takip-docs')
-  with check (bucket_id = 'takip-docs');
-
-drop policy if exists "takip_docs_delete" on storage.objects;
-create policy "takip_docs_delete"
-  on storage.objects for delete
-  to authenticated
-  using (bucket_id = 'takip-docs');
+-- Ayrıntılı oda üyeliğine bağlı Storage RLS için bkz: supabase/storage_security.sql
 
 -- Otomatik yedekleme ve tek tıkla geri yükleme tablosu
 create table if not exists public.tracker_backups (

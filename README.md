@@ -1,7 +1,7 @@
 # takip. — Akademik Makale ve Proje Takip Sistemi
 
 > **Canlı Uygulama:** https://fatihc07.github.io/TAKIP/  
-> **Güncel Sürüm:** `v3.5` (`src/version.ts`)  
+> **Güncel Sürüm:** `v3.6` (`src/version.ts`)  
 > **Tasarım Sistemi:** Fey (mat siyah `#0b0b0b`, `#191919` kartlar, `#131313` kuyular, `Inter` `ss01` + `tnum`, `99px` pill kontroller, `#ffa16c` Ember, `#479ffa` Signal, `#4ebe96` Growth)
 
 ## Özellikler
@@ -36,7 +36,7 @@
 ## Supabase Yapısı
 - **Proje URL:** `https://mswoudoznjbrkachhcct.supabase.co`
 - **Tablolar:** `public.tracker_workspace`, `public.tracker_backups`, `public.push_subscriptions` (`supabase/schema.sql`)
-- **Storage Bucket:** `takip-docs`
+- **Storage Bucket:** `takip-docs` (**private** + oda üyeliğine bağlı RLS, 5 dk imzalı bağlantı — `supabase/storage_security.sql`)
 - **Edge Function:** `send-push` (Secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`)
 
 ## GitHub Actions Değişkenleri (`.github/workflows/deploy.yml`)

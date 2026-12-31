@@ -28,6 +28,7 @@ import {
   Trash2,
   User,
 } from 'lucide-react'
+import { openSignedFile } from '../services/supabase'
 import type { BranchFile, ItemStatus, MemberInfo, OwnerRole, Priority, TaskItem, TrackedItem, WordAttachment } from '../types'
 import {
   calcBranchProgress,
@@ -204,6 +205,15 @@ export function DetailView({
       setUploadError(err instanceof Error ? err.message : 'Word dosyası yüklenemedi.')
     } finally {
       setUploadingTaskId(null)
+    }
+  }
+
+  const handleSecureDownload = async (storagePath: string, fileName: string) => {
+    setUploadError('')
+    try {
+      await openSignedFile(storagePath, fileName)
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Dosya indirilemedi.')
     }
   }
 
@@ -950,26 +960,32 @@ export function DetailView({
                       <div className="flex items-center gap-1.5">
                         {branch.finalAttachment ? (
                           <span className="fey-pill inline-flex items-center gap-1.5 border border-[#4ebe96]/40 bg-[#4ebe96]/12 pl-2.5 pr-1.5 py-1 text-[10.5px] text-[#4ebe96]">
-                            <a
-                              href={branch.finalAttachment.url}
-                              download={branch.finalAttachment.name}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="hover:underline font-medium"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleSecureDownload(
+                                  branch.finalAttachment!.storagePath,
+                                  branch.finalAttachment!.name
+                                )
+                              }
+                              className="hover:underline font-medium cursor-pointer"
                               title={branch.finalAttachment.name}
                             >
                               {String(idx + 1).padStart(2, '0')} Final Word
-                            </a>
-                            <a
-                              href={branch.finalAttachment.url}
-                              download={branch.finalAttachment.name}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="p-0.5 hover:text-white"
-                              title="İndir"
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleSecureDownload(
+                                  branch.finalAttachment!.storagePath,
+                                  branch.finalAttachment!.name
+                                )
+                              }
+                              className="p-0.5 hover:text-white cursor-pointer"
+                              title="Güvenli İndir"
                             >
                               <Download className="h-3 w-3" />
-                            </a>
+                            </button>
                             {(!branch.finalAttachment.uploadedBy ||
                               branch.finalAttachment.uploadedBy.toLowerCase() === actorName.toLowerCase()) && (
                               <button
@@ -1171,16 +1187,14 @@ export function DetailView({
                                   {badge.label}
                                 </span>
                                 <div className="min-w-0">
-                                  <a
-                                    href={f.url}
-                                    download={f.name}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="block text-[12.5px] font-medium text-white hover:text-[#479ffa] break-all sm:truncate"
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleSecureDownload(f.storagePath, f.name)}
+                                    className="block text-left text-[12.5px] font-medium text-white hover:text-[#479ffa] break-all sm:truncate cursor-pointer max-w-full"
                                     title={f.name}
                                   >
                                     {f.name}
-                                  </a>
+                                  </button>
                                   {f.note && (
                                     <p className="text-[11px] text-[#cccccc] mt-0.5 break-words">
                                       {f.note}
@@ -1192,16 +1206,14 @@ export function DetailView({
                                 </div>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
-                                <a
-                                  href={f.url}
-                                  download={f.name}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="p-1 text-[#479ffa] hover:text-white"
-                                  title="İndir / Aç"
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSecureDownload(f.storagePath, f.name)}
+                                  className="p-1 text-[#479ffa] hover:text-white cursor-pointer"
+                                  title="Güvenli İndir / Aç"
                                 >
                                   <Download className="h-3.5 w-3.5" />
-                                </a>
+                                </button>
                                 {canDeleteFile && (
                                   <button
                                     type="button"
@@ -1348,29 +1360,25 @@ export function DetailView({
                                           <span className="font-tnum font-semibold text-[#479ffa] shrink-0">
                                             v{att.versionNumber}
                                           </span>
-                                          <a
-                                            href={att.url}
-                                            download={att.name}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="hover:underline truncate min-w-0 max-w-[160px] sm:max-w-[220px]"
+                                          <button
+                                            type="button"
+                                            onClick={() => void handleSecureDownload(att.storagePath, att.name)}
+                                            className="hover:underline truncate min-w-0 max-w-[160px] sm:max-w-[220px] cursor-pointer text-left"
                                             title={`${att.name} · ${formatFileSize(att.size)} · @${att.uploadedBy}`}
                                           >
                                             {att.name}
-                                          </a>
+                                          </button>
                                           <span className="text-[#868f97] font-tnum hidden sm:inline">
                                             · {formatDateTR(att.uploadedAt, true)} · @{att.uploadedBy}
                                           </span>
-                                          <a
-                                            href={att.url}
-                                            download={att.name}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="text-[#479ffa] hover:text-white p-0.5"
-                                            title="İndir"
+                                          <button
+                                            type="button"
+                                            onClick={() => void handleSecureDownload(att.storagePath, att.name)}
+                                            className="text-[#479ffa] hover:text-white p-0.5 cursor-pointer"
+                                            title="Güvenli İndir"
                                           >
                                             <Download className="h-3 w-3" />
-                                          </a>
+                                          </button>
                                           {canDeleteDoc && (
                                             <button
                                               type="button"
@@ -1622,15 +1630,13 @@ export function DetailView({
                       >
                         {doc.badgeLabel} {doc.kind === 'task' && i === 0 ? '· Güncel' : ''}
                       </span>
-                      <a
-                        href={doc.url}
-                        download={doc.name}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[13px] font-medium text-white hover:text-[#479ffa] break-all sm:truncate sm:max-w-[360px]"
+                      <button
+                        type="button"
+                        onClick={() => void handleSecureDownload(doc.storagePath, doc.name)}
+                        className="text-[13px] font-medium text-white hover:text-[#479ffa] break-all sm:truncate sm:max-w-[360px] text-left cursor-pointer"
                       >
                         {doc.name}
-                      </a>
+                      </button>
                       <span className="text-[11px] font-tnum text-[#6f7780]">
                         {formatFileSize(doc.size)}
                       </span>
@@ -1646,16 +1652,14 @@ export function DetailView({
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <a
-                      href={doc.url}
-                      download={doc.name}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="fey-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
+                    <button
+                      type="button"
+                      onClick={() => void handleSecureDownload(doc.storagePath, doc.name)}
+                      className="fey-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium cursor-pointer"
                     >
                       <Download className="h-3 w-3 text-[#479ffa]" />
                       İndir
-                    </a>
+                    </button>
                   </div>
                 </div>
               ))}
@@ -1957,25 +1961,31 @@ export function DetailView({
               <div className="flex flex-wrap items-center gap-2">
                 {journal.finalAttachment ? (
                   <span className="fey-pill inline-flex items-center gap-1.5 border border-[#4ebe96]/60 bg-[#0b0b0b]/60 pl-3 pr-1.5 py-1.5 text-[11.5px] font-medium text-[#4ebe96]">
-                    <a
-                      href={journal.finalAttachment.url}
-                      download={journal.finalAttachment.name}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="hover:underline"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleSecureDownload(
+                          journal.finalAttachment!.storagePath,
+                          journal.finalAttachment!.name
+                        )
+                      }
+                      className="hover:underline cursor-pointer"
                     >
                       {journal.finalAttachment.name}
-                    </a>
-                    <a
-                      href={journal.finalAttachment.url}
-                      download={journal.finalAttachment.name}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="p-0.5 hover:text-white"
-                      title="İndir"
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleSecureDownload(
+                          journal.finalAttachment!.storagePath,
+                          journal.finalAttachment!.name
+                        )
+                      }
+                      className="p-0.5 hover:text-white cursor-pointer"
+                      title="Güvenli İndir"
                     >
                       <Download className="h-3.5 w-3.5" />
-                    </a>
+                    </button>
                     {(!journal.finalAttachment.uploadedBy ||
                       journal.finalAttachment.uploadedBy.toLowerCase() === actorName.toLowerCase()) && (
                       <button

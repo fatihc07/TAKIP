@@ -240,9 +240,45 @@ function sanitizeFileName(name: string): string {
     .slice(0, 120)
 }
 
+export async function getSignedFileUrl(
+  storagePath: string,
+  downloadName?: string
+): Promise<string> {
+  if (!supabase) {
+    throw new Error('Supabase bağlantısı aktif değil.')
+  }
+  const { data, error } = await supabase.storage
+    .from(WORD_BUCKET)
+    .createSignedUrl(
+      storagePath,
+      300, // 5 dakika geçerli güvenli bağlantı
+      downloadName ? { download: downloadName } : undefined
+    )
+
+  if (error || !data?.signedUrl) {
+    throw new Error(
+      `Güvenli indirme bağlantısı alınamadı: ${error?.message ?? 'Yetkisiz erişim veya dosya bulunamadı.'}`
+    )
+  }
+  return data.signedUrl
+}
+
+export async function openSignedFile(storagePath: string, downloadName?: string): Promise<void> {
+  const url = await getSignedFileUrl(storagePath, downloadName)
+  const a = document.createElement('a')
+  a.href = url
+  a.target = '_blank'
+  a.rel = 'noreferrer'
+  if (downloadName) a.download = downloadName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
 export async function uploadWordFile(params: {
   file: File
   displayName: string
+  roomId: string
   itemId: string
   taskId: string
   actorLogin: string
@@ -252,7 +288,8 @@ export async function uploadWordFile(params: {
     throw new Error('Supabase bağlantısı aktif değil.')
   }
   const safeName = sanitizeFileName(params.displayName)
-  const storagePath = `${params.itemId}/${params.taskId}/v${params.versionNumber}_${Date.now()}_${safeName}`
+  // Scope path by roomId so Storage RLS enforces strict room membership isolation
+  const storagePath = `${params.roomId}/${params.itemId}/${params.taskId}/v${params.versionNumber}_${Date.now()}_${safeName}`
 
   const { error } = await supabase.storage
     .from(WORD_BUCKET)
@@ -265,18 +302,16 @@ export async function uploadWordFile(params: {
 
   if (error) {
     throw new Error(
-      `Dosya yüklenemedi: ${error.message}. (Supabase'de "${WORD_BUCKET}" bucket'ının oluşturulduğundan emin olun.)`
+      `Dosya yüklenemedi: ${error.message}. (Supabase'de "${WORD_BUCKET}" bucket'ının ve RLS izinlerinin ayarlı olduğundan emin olun.)`
     )
   }
-
-  const { data: pubData } = supabase.storage.from(WORD_BUCKET).getPublicUrl(storagePath)
 
   return {
     id: uid('doc'),
     name: params.displayName,
     size: params.file.size,
     storagePath,
-    url: pubData.publicUrl,
+    url: '', // Private bucket: always fetched dynamically via short-lived signed URL
     uploadedAt: new Date().toISOString(),
     uploadedBy: params.actorLogin,
     versionNumber: params.versionNumber,
@@ -290,6 +325,7 @@ export async function deleteWordFile(storagePath: string): Promise<void> {
 
 export async function uploadBranchFile(params: {
   file: File
+  roomId: string
   itemId: string
   branchId: string
   actorLogin: string
@@ -299,7 +335,8 @@ export async function uploadBranchFile(params: {
     throw new Error('Supabase bağlantısı aktif değil.')
   }
   const safeName = sanitizeFileName(params.file.name)
-  const storagePath = `${params.itemId}/folder_${params.branchId}/${Date.now()}_${safeName}`
+  // Scope path by roomId so Storage RLS enforces strict room membership isolation
+  const storagePath = `${params.roomId}/${params.itemId}/folder_${params.branchId}/${Date.now()}_${safeName}`
 
   const { error } = await supabase.storage
     .from(WORD_BUCKET)
@@ -310,11 +347,9 @@ export async function uploadBranchFile(params: {
 
   if (error) {
     throw new Error(
-      `Dosya yüklenemedi: ${error.message}. (Supabase'de "${WORD_BUCKET}" bucket'ının oluşturulduğundan emin olun.)`
+      `Dosya yüklenemedi: ${error.message}. (Supabase'de "${WORD_BUCKET}" bucket'ının ve RLS izinlerinin ayarlı olduğundan emin olun.)`
     )
   }
-
-  const { data: pubData } = supabase.storage.from(WORD_BUCKET).getPublicUrl(storagePath)
 
   return {
     id: uid('fld'),
@@ -322,7 +357,7 @@ export async function uploadBranchFile(params: {
     size: params.file.size,
     mimeType: params.file.type || 'application/octet-stream',
     storagePath,
-    url: pubData.publicUrl,
+    url: '', // Private bucket: always fetched dynamically via short-lived signed URL
     uploadedAt: new Date().toISOString(),
     uploadedBy: params.actorLogin,
     note: params.note?.trim() || undefined,

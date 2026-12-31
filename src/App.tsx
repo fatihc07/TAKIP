@@ -1064,6 +1064,7 @@ export default function App() {
               const attachment = await uploadWordFile({
                 file,
                 displayName,
+                roomId: activeRoomId,
                 itemId: selectedItem.id,
                 taskId,
                 actorLogin: actorName,
@@ -1136,6 +1137,7 @@ export default function App() {
               const attachment = await uploadWordFile({
                 file,
                 displayName,
+                roomId: activeRoomId,
                 itemId: selectedItem.id,
                 taskId: `branch_${branchId}_final`,
                 actorLogin: actorName,
@@ -1183,6 +1185,7 @@ export default function App() {
               const attachment = await uploadWordFile({
                 file,
                 displayName,
+                roomId: activeRoomId,
                 itemId: selectedItem.id,
                 taskId: 'paper_final',
                 actorLogin: actorName,
@@ -1229,6 +1232,7 @@ export default function App() {
               const branch = selectedItem.branches.find((b) => b.id === branchId)
               const uploaded = await uploadBranchFile({
                 file,
+                roomId: activeRoomId,
                 itemId: selectedItem.id,
                 branchId,
                 actorLogin: actorName,
