@@ -92,8 +92,8 @@ export function Navbar({
           </button>
         </div>
 
-        {/* Center Nav */}
-        <nav className="hidden md:flex items-center gap-2">
+        {/* Center Nav (single-line, moves to second row cleanly on narrow/tablet/split widths) */}
+        <nav className="hidden xl:flex items-center gap-1 shrink-0">
           {navItems.map((item) => {
             const isActive = !hasActiveItem && activeTab === item.id
             return (
@@ -103,7 +103,7 @@ export function Navbar({
                   onBackHome()
                   onTabChange(item.id)
                 }}
-                className={`fey-nav-link cursor-pointer ${isActive ? 'fey-nav-link-active' : ''}`}
+                className={`fey-nav-link whitespace-nowrap cursor-pointer ${isActive ? 'fey-nav-link-active' : ''}`}
               >
                 {item.label}
               </button>
@@ -193,7 +193,7 @@ export function Navbar({
             <DatabaseBackup className="h-3.5 w-3.5 text-[#4ebe96]" />
             <span className="hidden sm:inline">Yedek</span>
             {lastBackupAt && (
-              <span className="hidden lg:inline text-[10px] font-tnum text-[#868f97]">
+              <span className="hidden 2xl:inline text-[10px] font-tnum text-[#868f97]">
                 {formatDateTimeTR(lastBackupAt)}
               </span>
             )}
@@ -209,8 +209,8 @@ export function Navbar({
         </div>
       </div>
 
-      {/* Mobile Nav */}
-      <div className="flex md:hidden items-center gap-1 overflow-x-auto px-5 pb-3 border-t border-white/[0.04] pt-2">
+      {/* Secondary Row Nav (Mobile, Tablet & Split-screen Desktop) */}
+      <div className="flex xl:hidden items-center gap-1 overflow-x-auto px-3.5 sm:px-5 pb-2.5 border-t border-white/[0.04] pt-2">
         {navItems.map((item) => {
           const isActive = !hasActiveItem && activeTab === item.id
           return (
@@ -220,7 +220,7 @@ export function Navbar({
                 onBackHome()
                 onTabChange(item.id)
               }}
-              className={`fey-nav-link shrink-0 cursor-pointer ${isActive ? 'fey-nav-link-active' : ''}`}
+              className={`fey-nav-link whitespace-nowrap shrink-0 cursor-pointer ${isActive ? 'fey-nav-link-active' : ''}`}
             >
               {item.label}
             </button>

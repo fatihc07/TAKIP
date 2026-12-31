@@ -781,9 +781,13 @@ export default function App() {
                     .filter((d): d is string => Boolean(d))
                     .sort()
                     .pop()
+                  const nextItemTarget =
+                    latestTarget && (!it.targetDate || latestTarget > it.targetDate)
+                      ? latestTarget
+                      : it.targetDate
                   return {
                     ...it,
-                    targetDate: latestTarget ?? it.targetDate,
+                    targetDate: nextItemTarget,
                     branches: nextBranches,
                   }
                 },
@@ -802,9 +806,13 @@ export default function App() {
                     .filter((d): d is string => Boolean(d))
                     .sort()
                     .pop()
+                  const nextItemTarget =
+                    latestTarget && (!it.targetDate || latestTarget > it.targetDate)
+                      ? latestTarget
+                      : it.targetDate
                   return {
                     ...it,
-                    targetDate: latestTarget ?? it.targetDate,
+                    targetDate: nextItemTarget,
                     branches: nextBranches,
                   }
                 },

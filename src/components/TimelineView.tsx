@@ -120,13 +120,16 @@ function ItemGanttChart({ item, onOpenItem }: ItemGanttProps) {
       } else {
         deltaLabel = `✓ ${actualDurationDays} günde tamamlandı`
       }
-    } else if (bTargetMs && nowMs > bTargetMs) {
-      tone = 'warn'
-      const over = Math.max(1, Math.round((nowMs - bTargetMs) / DAY_MS))
-      deltaLabel = `! ${over} gün aşıldı`
     } else if (bTargetMs) {
-      const left = Math.max(0, Math.round((bTargetMs - nowMs) / DAY_MS))
-      deltaLabel = `${left} gün kaldı`
+      const left = daysRemaining(branch.targetDate)
+      if (left !== null && left < 0) {
+        tone = 'warn'
+        deltaLabel = `! ${Math.abs(left)} gün aşıldı`
+      } else if (left === 0) {
+        deltaLabel = 'Bugün'
+      } else {
+        deltaLabel = `${left ?? 0} gün kaldı`
+      }
     } else if (actualDurationDays > 0) {
       deltaLabel = `${actualDurationDays} gün geçti · %${bp.percent}`
     } else {
@@ -154,10 +157,11 @@ function ItemGanttChart({ item, onOpenItem }: ItemGanttProps) {
     }
   })
 
-  // Overall item status vs planned target
+  // Overall item status vs planned target (use shared daysRemaining helper so counts always match everywhere)
   const isItemCompleted = item.status === 'tamamlandi' || item.journal?.status === 'yayinlandi'
-  const itemOverdue = !isItemCompleted && itemTargetMs !== null && nowMs > itemTargetMs
-  const itemDaysLeft = itemTargetMs ? Math.round((itemTargetMs - nowMs) / DAY_MS) : null
+  const effectiveTargetStr = itemTargetMs ? new Date(itemTargetMs).toISOString().slice(0, 10) : undefined
+  const itemDaysLeft = daysRemaining(effectiveTargetStr)
+  const itemOverdue = !isItemCompleted && itemDaysLeft !== null && itemDaysLeft < 0
 
   return (
     <article className="fey-card p-5 sm:p-6 space-y-5">
