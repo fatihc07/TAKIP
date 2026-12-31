@@ -163,6 +163,7 @@ export default function App() {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'hepsi' | ItemStatus>('hepsi')
+  const [journalFilter, setJournalFilter] = useState<'hepsi' | 'hazirlik' | 'bekleniyor' | 'revizyon' | 'yayinlandi'>('hepsi')
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<TrackedItem | null>(null)
@@ -525,7 +526,12 @@ export default function App() {
     return db.items.filter((item) => {
       if (activeTab === 'makale' && item.type !== 'makale') return false
       if (activeTab === 'proje' && item.type !== 'proje') return false
-      if (statusFilter !== 'hepsi' && item.status !== statusFilter) return false
+      if (activeTab === 'makale' && journalFilter !== 'hepsi') {
+        const jStatus = item.journal?.status ?? 'hazirlik'
+        if (jStatus !== journalFilter) return false
+      } else if (activeTab !== 'makale' && statusFilter !== 'hepsi' && item.status !== statusFilter) {
+        return false
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase()
         const hay = `${item.title} ${item.summary} ${item.venue} ${item.advisor} ${item.journal?.journalName ?? ''}`.toLowerCase()
@@ -533,7 +539,7 @@ export default function App() {
       }
       return true
     })
-  }, [db.items, activeTab, statusFilter, searchQuery])
+  }, [db.items, activeTab, statusFilter, journalFilter, searchQuery])
 
   // Portfolio KPIs
   const portfolio = useMemo(() => calcPortfolioProgress(db.items), [db.items])
@@ -1506,99 +1512,149 @@ export default function App() {
             onOpenItem={(id) => setSelectedItemId(id)}
           />
         ) : (
-          <div className="animate-in space-y-8">
-            {/* KPI Ticker Strip */}
-            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Overall Progress */}
-              <div className="fey-card p-5">
-                <div className="text-[11px] uppercase tracking-[0.06em] text-[#868f97] mb-2">
-                  Genel İlerleme
+          <div className="animate-in space-y-7">
+            {/* View-specific header: Overview keeps KPIs; Makaleler & Projeler get focused headers */}
+            {activeTab === 'genel' ? (
+              <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Overall Progress */}
+                <div className="fey-card p-5">
+                  <div className="text-[11px] uppercase tracking-[0.06em] text-[#868f97] mb-2">
+                    Genel İlerleme
+                  </div>
+                  <div className="flex items-baseline gap-1">
+                    <span className="font-tnum text-[42px] font-bold leading-none tracking-[-0.07em] text-white">
+                      {portfolio.percent}
+                    </span>
+                    <span className="font-tnum text-[16px] text-[#4ebe96]">%</span>
+                  </div>
+                  <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                    <div
+                      className="h-full rounded-full bg-[#4ebe96] transition-all duration-300"
+                      style={{ width: `${portfolio.percent}%` }}
+                    />
+                  </div>
+                  <div className="mt-2 font-tnum text-[11px] text-[#868f97]">
+                    {portfolio.done} / {portfolio.total} adım tamamlandı
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-1">
-                  <span className="font-tnum text-[42px] font-bold leading-none tracking-[-0.07em] text-white">
-                    {portfolio.percent}
-                  </span>
-                  <span className="font-tnum text-[16px] text-[#4ebe96]">%</span>
+
+                {/* Counts */}
+                <div className="fey-card p-5">
+                  <div className="text-[11px] uppercase tracking-[0.06em] text-[#868f97] mb-2">
+                    Toplam Çalışma
+                  </div>
+                  <div className="font-tnum text-[42px] font-bold leading-none tracking-[-0.07em] text-white">
+                    {db.items.length}
+                  </div>
+                  <div className="mt-4 flex items-center gap-3 text-[12px] text-[#cccccc]">
+                    <span className="inline-flex items-center gap-1">
+                      <FileText className="h-3.5 w-3.5 text-[#ffa16c]" />
+                      {paperCount} makale
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <FolderKanban className="h-3.5 w-3.5 text-[#479ffa]" />
+                      {projectCount} proje
+                    </span>
+                  </div>
                 </div>
-                <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
+
+                {/* Open Needs */}
+                <div className="fey-card p-5">
+                  <div className="text-[11px] uppercase tracking-[0.06em] text-[#868f97] mb-2">
+                    Ne Lazım? (Açık)
+                  </div>
                   <div
-                    className="h-full rounded-full bg-[#4ebe96] transition-all duration-300"
-                    style={{ width: `${portfolio.percent}%` }}
-                  />
+                    className={`font-tnum text-[42px] font-bold leading-none tracking-[-0.07em] ${
+                      totalOpenNeeds > 0 ? 'text-[#ffa16c]' : 'text-[#4ebe96]'
+                    }`}
+                  >
+                    {totalOpenNeeds}
+                  </div>
+                  <div className="mt-4 flex items-center gap-1.5 text-[12px] text-[#868f97]">
+                    {totalOpenNeeds > 0 ? (
+                      <>
+                        <AlertCircle className="h-3.5 w-3.5 text-[#ffa16c]" />
+                        <span>Çözüm bekleyen ihtiyaç</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#4ebe96]" />
+                        <span>Bekleyen engel yok</span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-2 font-tnum text-[11px] text-[#868f97]">
-                  {portfolio.done} / {portfolio.total} adım tamamlandı
-                </div>
-              </div>
 
-              {/* Counts */}
-              <div className="fey-card p-5">
-                <div className="text-[11px] uppercase tracking-[0.06em] text-[#868f97] mb-2">
-                  Toplam Çalışma
-                </div>
-                <div className="font-tnum text-[42px] font-bold leading-none tracking-[-0.07em] text-white">
-                  {db.items.length}
-                </div>
-                <div className="mt-4 flex items-center gap-3 text-[12px] text-[#cccccc]">
-                  <span className="inline-flex items-center gap-1">
-                    <FileText className="h-3.5 w-3.5 text-[#ffa16c]" />
-                    {paperCount} makale
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <FolderKanban className="h-3.5 w-3.5 text-[#479ffa]" />
-                    {projectCount} proje
-                  </span>
-                </div>
-              </div>
-
-              {/* Open Needs */}
-              <div className="fey-card p-5">
-                <div className="text-[11px] uppercase tracking-[0.06em] text-[#868f97] mb-2">
-                  Ne Lazım? (Açık)
-                </div>
-                <div
-                  className={`font-tnum text-[42px] font-bold leading-none tracking-[-0.07em] ${
-                    totalOpenNeeds > 0 ? 'text-[#ffa16c]' : 'text-[#4ebe96]'
-                  }`}
-                >
-                  {totalOpenNeeds}
-                </div>
-                <div className="mt-4 flex items-center gap-1.5 text-[12px] text-[#868f97]">
-                  {totalOpenNeeds > 0 ? (
-                    <>
-                      <AlertCircle className="h-3.5 w-3.5 text-[#ffa16c]" />
-                      <span>Çözüm bekleyen ihtiyaç</span>
-                    </>
+                {/* Last Activity */}
+                <div className="fey-card p-5 flex flex-col justify-between">
+                  <div className="text-[11px] uppercase tracking-[0.06em] text-[#868f97] mb-2">
+                    Son Hareket
+                  </div>
+                  {latestDoneEvent ? (
+                    <div>
+                      <div className="text-[13px] font-medium text-white line-clamp-2 leading-snug">
+                        {latestDoneEvent.message}
+                      </div>
+                      <div className="mt-2 font-tnum text-[11px] text-[#868f97]">
+                        {formatDateTR(latestDoneEvent.timestamp, true)} · @{latestDoneEvent.actor}
+                      </div>
+                    </div>
                   ) : (
-                    <>
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#4ebe96]" />
-                      <span>Bekleyen engel yok</span>
-                    </>
+                    <div className="text-[12px] text-[#6f7780]">Henüz hareket yok.</div>
                   )}
                 </div>
-              </div>
-
-              {/* Last Activity */}
-              <div className="fey-card p-5 flex flex-col justify-between">
-                <div className="text-[11px] uppercase tracking-[0.06em] text-[#868f97] mb-2">
-                  Son Hareket
-                </div>
-                {latestDoneEvent ? (
+              </section>
+            ) : activeTab === 'makale' ? (
+              <section className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-white/[0.06]">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#ffa16c]/30 bg-[#ffa16c]/10">
+                    <FileText className="h-4 w-4 text-[#ffa16c]" />
+                  </span>
                   <div>
-                    <div className="text-[13px] font-medium text-white line-clamp-2 leading-snug">
-                      {latestDoneEvent.message}
-                    </div>
-                    <div className="mt-2 font-tnum text-[11px] text-[#868f97]">
-                      {formatDateTR(latestDoneEvent.timestamp, true)} · @{latestDoneEvent.actor}
-                    </div>
+                    <h1 className="fey-heading text-[22px] text-white">Makaleler</h1>
+                    <p className="text-[12px] text-[#868f97] font-tnum">
+                      {paperCount} makale · Dergi gönderim ve revizyon durumuna göre filtrele
+                    </p>
                   </div>
-                ) : (
-                  <div className="text-[12px] text-[#6f7780]">Henüz hareket yok.</div>
-                )}
-              </div>
-            </section>
+                </div>
+                <button
+                  onClick={() => {
+                    setEditingItem(null)
+                    setCreateOpen(true)
+                  }}
+                  className="fey-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Yeni Makale
+                </button>
+              </section>
+            ) : (
+              <section className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-white/[0.06]">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#479ffa]/30 bg-[#479ffa]/10">
+                    <FolderKanban className="h-4 w-4 text-[#479ffa]" />
+                  </span>
+                  <div>
+                    <h1 className="fey-heading text-[22px] text-white">Projeler</h1>
+                    <p className="text-[12px] text-[#868f97] font-tnum">
+                      {projectCount} proje · İş paketi ve teslim takibi
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => {
+                    setEditingItem(null)
+                    setCreateOpen(true)
+                  }}
+                  className="fey-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Yeni Proje
+                </button>
+              </section>
+            )}
 
-            {/* Search & Filter Toolbar */}
+            {/* Search & View-specific Filter Toolbar */}
             <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="relative flex-1 max-w-[380px]">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6f7780]" />
@@ -1606,35 +1662,66 @@ export default function App() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Başlık, hoca veya dergi ara..."
+                  placeholder={
+                    activeTab === 'makale'
+                      ? 'Makale veya dergi ara...'
+                      : activeTab === 'proje'
+                      ? 'Proje adı ara...'
+                      : 'Başlık, hoca veya dergi ara...'
+                  }
                   className="fey-input w-full rounded-full pl-9 pr-4 py-2 text-[13px]"
                 />
               </div>
 
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                {(
-                  [
-                    { id: 'hepsi', label: 'Tümü' },
-                    { id: 'aktif', label: 'Devam Eden' },
-                    { id: 'beklemede', label: 'Beklemede' },
-                    { id: 'tamamlandi', label: 'Tamamlanan' },
-                  ] as const
-                ).map((f) => {
-                  const active = statusFilter === f.id
-                  return (
-                    <button
-                      key={f.id}
-                      onClick={() => setStatusFilter(f.id)}
-                      className={`fey-pill px-3.5 py-1.5 text-[12px] font-medium shrink-0 border cursor-pointer ${
-                        active
-                          ? 'border-[#479ffa] bg-[#479ffa]/10 text-white'
-                          : 'border-white/[0.08] bg-transparent text-[#868f97] hover:text-[#cccccc]'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  )
-                })}
+                {activeTab === 'makale'
+                  ? (
+                      [
+                        { id: 'hepsi', label: 'Tümü' },
+                        { id: 'hazirlik', label: 'Hazırlık' },
+                        { id: 'bekleniyor', label: 'Cevap Bekleniyor' },
+                        { id: 'revizyon', label: 'Revizyonda' },
+                        { id: 'yayinlandi', label: 'Yayınlandı' },
+                      ] as const
+                    ).map((f) => {
+                      const active = journalFilter === f.id
+                      return (
+                        <button
+                          key={f.id}
+                          onClick={() => setJournalFilter(f.id)}
+                          className={`fey-pill px-3.5 py-1.5 text-[12px] font-medium shrink-0 border cursor-pointer ${
+                            active
+                              ? 'border-[#ffa16c] bg-[#ffa16c]/10 text-white'
+                              : 'border-white/[0.08] bg-transparent text-[#868f97] hover:text-[#cccccc]'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      )
+                    })
+                  : (
+                      [
+                        { id: 'hepsi', label: 'Tümü' },
+                        { id: 'aktif', label: 'Devam Eden' },
+                        { id: 'beklemede', label: 'Beklemede' },
+                        { id: 'tamamlandi', label: 'Tamamlanan' },
+                      ] as const
+                    ).map((f) => {
+                      const active = statusFilter === f.id
+                      return (
+                        <button
+                          key={f.id}
+                          onClick={() => setStatusFilter(f.id)}
+                          className={`fey-pill px-3.5 py-1.5 text-[12px] font-medium shrink-0 border cursor-pointer ${
+                            active
+                              ? 'border-[#479ffa] bg-[#479ffa]/10 text-white'
+                              : 'border-white/[0.08] bg-transparent text-[#868f97] hover:text-[#cccccc]'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      )
+                    })}
               </div>
             </section>
 
