@@ -1,7 +1,7 @@
 # takip. — Akademik Makale ve Proje Takip Sistemi
 
 > **Canlı Uygulama:** https://fatihc07.github.io/TAKIP/  
-> **Güncel Sürüm:** `v2.4` (`src/version.ts`)  
+> **Güncel Sürüm:** `v2.5` (`src/version.ts`)  
 > **Tasarım Sistemi:** Fey (mat siyah `#0b0b0b`, `#191919` kartlar, `#131313` kuyular, `Inter` `ss01` + `tnum`, `99px` pill kontroller, `#ffa16c` Ember, `#479ffa` Signal, `#4ebe96` Growth)
 
 ## Özellikler
@@ -22,6 +22,7 @@
 - **Dergi Gönderim & Revizyon Süreci:** Gönderildiğinde yukarıdaki tüm adımlar otomatik tiklenir; cevap gelince revizyon alt süreci açılır veya yayınlandı olarak kapatılır.
 - **Detaylı Tarih & Saat Takibi:** Görev, alt görev, dal, `Ne Lazım?` (saat/dakika dahil) ve üst panelde detaylı **Son Güncelleme** özeti.
 - **Sayı Doğrusu / Gantt Zaman Çizelgesi:** Oluşturma ve dal bazlı tahmini bitiş tarihlerine göre planlanan vs. gerçekleşen süre çubukları.
+- **Admin Özel Hareket Geçmişi (`Hareketler` sekmesi):** `Zaman Çizelgesi`nden ayrılmıştır; yalnızca admin (`fatihc07`, `src/config.ts`) görebilir.
 - **3 Katmanlı Yedekleme:**
   - Otomatik bulut yedek geçmişi (`public.tracker_backups`) + Navbar'da son yedek tarihi/saati + `Manuel Yedek Al`
   - Yerel acil yedek (`localStorage: takip_emergency_backup_v1`)

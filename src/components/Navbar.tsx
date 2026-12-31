@@ -13,12 +13,13 @@ interface NavbarProps {
   lastBackupAt?: string | null
   onSignOut: () => void
   ghUser: GitHubUser | null
+  isAdmin: boolean
   syncState: 'idle' | 'syncing' | 'synced' | 'error'
   hasActiveItem: boolean
   onBackHome: () => void
 }
 
-const NAV_ITEMS: { id: ActiveTab; label: string }[] = [
+const BASE_NAV_ITEMS: { id: ActiveTab; label: string }[] = [
   { id: 'genel', label: 'Genel Bakış' },
   { id: 'makale', label: 'Makaleler' },
   { id: 'proje', label: 'Projeler' },
@@ -35,10 +36,14 @@ export function Navbar({
   lastBackupAt,
   onSignOut,
   ghUser,
+  isAdmin,
   syncState,
   hasActiveItem,
   onBackHome,
 }: NavbarProps) {
+  const navItems = isAdmin
+    ? [...BASE_NAV_ITEMS, { id: 'hareket' as ActiveTab, label: 'Hareketler' }]
+    : BASE_NAV_ITEMS
   return (
     <header className="w-full border-b border-white/[0.06] bg-[#0b0b0b]/90 backdrop-blur-md sticky top-0 z-30">
       <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-2 sm:gap-4 px-3.5 py-3 sm:px-5 sm:py-4 md:px-6">
@@ -64,7 +69,7 @@ export function Navbar({
 
         {/* Center Nav */}
         <nav className="hidden md:flex items-center gap-2">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const isActive = !hasActiveItem && activeTab === item.id
             return (
               <button
@@ -170,7 +175,7 @@ export function Navbar({
 
       {/* Mobile Nav */}
       <div className="flex md:hidden items-center gap-1 overflow-x-auto px-5 pb-3 border-t border-white/[0.04] pt-2">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const isActive = !hasActiveItem && activeTab === item.id
           return (
             <button

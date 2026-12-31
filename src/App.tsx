@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, FileText, FolderKanban, Loader2, Plus, Search } from 'lucide-react'
+import { ActivityView } from './components/ActivityView'
 import { BackupModal } from './components/BackupModal'
 import { CreateItemModal } from './components/CreateItemModal'
 import { DetailView } from './components/DetailView'
@@ -7,6 +8,7 @@ import { ItemCard } from './components/ItemCard'
 import { LoginPage } from './components/LoginPage'
 import { Navbar } from './components/Navbar'
 import { TimelineView } from './components/TimelineView'
+import { isAdminUser } from './config'
 import { INITIAL_SEED_DATA, buildTemplateBranches } from './data/seed'
 import {
   getExistingPushSubscription,
@@ -164,6 +166,7 @@ export default function App() {
   const lastBackupAtRef = useRef<number>(0)
 
   const actorName = ghUser?.login ?? 'Sen'
+  const isAdmin = isAdminUser(ghUser?.login)
 
   // Listen to Supabase Auth state (real GitHub OAuth session)
   useEffect(() => {
@@ -577,6 +580,7 @@ export default function App() {
         lastBackupAt={lastBackupAt}
         onSignOut={() => void handleSignOut()}
         ghUser={ghUser}
+        isAdmin={isAdmin}
         syncState={syncState}
         hasActiveItem={Boolean(selectedItem)}
         onBackHome={() => setSelectedItemId(null)}
@@ -1303,6 +1307,11 @@ export default function App() {
           />
         ) : activeTab === 'zaman' ? (
           <TimelineView
+            items={db.items}
+            onOpenItem={(id) => setSelectedItemId(id)}
+          />
+        ) : activeTab === 'hareket' && isAdmin ? (
+          <ActivityView
             activity={db.activity}
             items={db.items}
             onOpenItem={(id) => setSelectedItemId(id)}

@@ -162,4 +162,4 @@ export interface GitHubUser {
   html_url: string
 }
 
-export type ActiveTab = 'genel' | 'makale' | 'proje' | 'zaman'
+export type ActiveTab = 'genel' | 'makale' | 'proje' | 'zaman' | 'hareket'
