@@ -232,10 +232,18 @@ export default function App() {
           members: nextMembers,
         }
         const migrated = migrateExistingPaperBranches(rawDb)
-        if (alreadyIn && !migrated.changed) {
+        // Automatically prune orphaned activity entries from previously deleted items
+        const validIds = new Set(migrated.db.items.map((i) => i.id))
+        const prunedActivity = migrated.db.activity.filter((a) => validIds.has(a.itemId))
+        const pruned = prunedActivity.length !== migrated.db.activity.length
+        const finalDb: TrackerDatabase = pruned
+          ? { ...migrated.db, activity: prunedActivity, updatedAt: new Date().toISOString() }
+          : migrated.db
+
+        if (alreadyIn && !migrated.changed && !pruned) {
           skipNextRemoteSaveRef.current = true
         }
-        setDb(migrated.db)
+        setDb(finalDb)
         setSyncState('synced')
       })
       .catch((err) => {
@@ -419,10 +427,11 @@ export default function App() {
     () => db.items.reduce((sum, item) => sum + countOpenNeeds(item), 0),
     [db.items]
   )
-  const latestDoneEvent = useMemo(
-    () => db.activity.find((a) => a.type === 'task_done') ?? db.activity[0] ?? null,
-    [db.activity]
-  )
+  const latestDoneEvent = useMemo(() => {
+    const validIds = new Set(db.items.map((i) => i.id))
+    const validActivity = db.activity.filter((a) => validIds.has(a.itemId))
+    return validActivity.find((a) => a.type === 'task_done') ?? validActivity[0] ?? null
+  }, [db.activity, db.items])
 
   // CRUD handlers for Create/Edit Item
   const handleSaveItem = (payload: {
@@ -618,6 +627,7 @@ export default function App() {
               updateDb((prev) => ({
                 ...prev,
                 items: prev.items.filter((it) => it.id !== id),
+                activity: prev.activity.filter((a) => a.itemId !== id),
               }))
               setSelectedItemId(null)
             }}
