@@ -20,15 +20,18 @@ import {
   unsubscribeFromPush,
 } from './services/push'
 import {
+  approveRoomRequest,
   createRoom,
   deleteRoom,
   deleteWordFile,
   extractGitHubUser,
   fetchSharedWorkspace,
   isSupabaseConfigured,
-  joinRoomByCode,
   listBackupSnapshots,
+  listIncomingRoomRequests,
   listUserRooms,
+  rejectRoomRequest,
+  requestJoinRoomByCode,
   saveBackupSnapshot,
   saveSharedWorkspace,
   signOutUser,
@@ -48,6 +51,7 @@ import type {
   OwnerRole,
   Priority,
   RoomInfo,
+  RoomJoinRequest,
   TrackedItem,
   TrackerDatabase,
 } from './types'
@@ -166,6 +170,7 @@ export default function App() {
   const [reportOpen, setReportOpen] = useState(false)
   const [roomsOpen, setRoomsOpen] = useState(false)
   const [rooms, setRooms] = useState<RoomInfo[]>([])
+  const [incomingRequests, setIncomingRequests] = useState<RoomJoinRequest[]>([])
   const [roomsSetupMissing, setRoomsSetupMissing] = useState(false)
   const [activeRoomId, setActiveRoomId] = useState<string>(() => {
     try {
@@ -231,26 +236,40 @@ export default function App() {
     }
   }
 
-  // Load user's private rooms once signed in
+  // Load user's private rooms & incoming pending join requests once signed in
+  const refreshRoomsAndRequests = useCallback(async () => {
+    if (!ghUser || !supabase) return
+    try {
+      const list = await listUserRooms()
+      setRooms(list)
+      setRoomsSetupMissing(false)
+      if (!isAdminUser(ghUser.login) && activeRoomId === 'shared') {
+        if (list.length > 0) {
+          handleSelectRoom(list[0].id)
+        } else {
+          setRoomsOpen(true)
+        }
+      }
+      // Fetch incoming requests only for rooms owned by current user
+      const reqs = await listIncomingRoomRequests().catch(() => [] as RoomJoinRequest[])
+      const ownedIds = new Set(
+        list.filter((r) => r.created_by.toLowerCase() === ghUser.login.toLowerCase()).map((r) => r.id)
+      )
+      setIncomingRequests(reqs.filter((req) => ownedIds.has(req.room_id)))
+    } catch {
+      setRoomsSetupMissing(true)
+    }
+  }, [ghUser, activeRoomId])
+
   useEffect(() => {
     if (!ghUser || !supabase) return
-    listUserRooms()
-      .then((list) => {
-        setRooms(list)
-        setRoomsSetupMissing(false)
-        // Non-admin users never enter the legacy 'shared' room: route them to their first room or open Rooms modal
-        if (!isAdminUser(ghUser.login) && activeRoomId === 'shared') {
-          if (list.length > 0) {
-            handleSelectRoom(list[0].id)
-          } else {
-            setRoomsOpen(true)
-          }
-        }
-      })
-      .catch(() => {
-        setRoomsSetupMissing(true)
-      })
-  }, [ghUser])
+    void refreshRoomsAndRequests()
+    // Refresh pending join requests lightly while tab is open
+    const id = window.setInterval(() => {
+      void refreshRoomsAndRequests()
+    }, 20_000)
+    return () => window.clearInterval(id)
+  }, [ghUser, refreshRoomsAndRequests])
 
   // Load active room workspace & subscribe to real-time updates
   useEffect(() => {
@@ -640,8 +659,12 @@ export default function App() {
         }}
         onOpenBackup={() => setBackupOpen(true)}
         onOpenReport={() => setReportOpen(true)}
-        onOpenRooms={() => setRoomsOpen(true)}
+        onOpenRooms={() => {
+          void refreshRoomsAndRequests()
+          setRoomsOpen(true)
+        }}
         activeRoomName={activeRoomName}
+        pendingRequestsCount={incomingRequests.length}
         onTogglePush={() => void handleTogglePush()}
         pushSubscribed={pushSubscribed}
         lastBackupAt={lastBackupAt}
@@ -1633,6 +1656,7 @@ export default function App() {
         open={roomsOpen}
         onClose={() => setRoomsOpen(false)}
         rooms={rooms}
+        incomingRequests={incomingRequests}
         activeRoomId={activeRoomId}
         actorName={actorName}
         isAdmin={isAdmin}
@@ -1643,18 +1667,28 @@ export default function App() {
           setRooms((prev) => [room, ...prev])
           handleSelectRoom(room.id)
         }}
-        onJoinRoom={async (code) => {
-          const room = await joinRoomByCode(code, actorName)
-          setRooms((prev) =>
-            prev.some((r) => r.id === room.id) ? prev : [room, ...prev]
-          )
-          handleSelectRoom(room.id)
+        onRequestJoinRoom={async (code) => {
+          const res = await requestJoinRoomByCode(code, actorName)
+          if (res.status === 'already_member') {
+            await refreshRoomsAndRequests()
+            handleSelectRoom(res.room_id)
+            return `"${res.room_name}" odasına zaten üyesin.`
+          }
+          return `"${res.room_name}" odası için katılma isteğin oda sahibine gönderildi.`
+        }}
+        onApproveRequest={async (requestId) => {
+          await approveRoomRequest(requestId)
+          setIncomingRequests((prev) => prev.filter((r) => r.id !== requestId))
+        }}
+        onRejectRequest={async (requestId) => {
+          await rejectRoomRequest(requestId)
+          setIncomingRequests((prev) => prev.filter((r) => r.id !== requestId))
         }}
         onDeleteRoom={async (room) => {
           await deleteRoom(room.id)
           setRooms((prev) => prev.filter((r) => r.id !== room.id))
           if (activeRoomId === room.id) {
-            handleSelectRoom('shared')
+            handleSelectRoom(isAdmin ? 'shared' : rooms.find((r) => r.id !== room.id)?.id || 'shared')
           }
         }}
       />

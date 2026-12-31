@@ -156,8 +156,69 @@ create policy "tracker_update_authenticated"
     )
   );
 
--- Davet koduyla odaya güvenli katılım RPC fonksiyonu
-create or replace function public.join_room_by_code(p_code text, p_login text)
+-- 6. Odaya katılma istekleri tablosu (oda sahibi onaylayınca üye olur)
+create table if not exists public.tracker_room_requests (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.tracker_rooms(id) on delete cascade,
+  requester_id uuid not null default auth.uid(),
+  requester_login text not null default '',
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now(),
+  unique (room_id, requester_id)
+);
+
+grant select, insert, update, delete on public.tracker_room_requests to authenticated;
+alter table public.tracker_room_requests enable row level security;
+
+drop policy if exists "room_requests_select" on public.tracker_room_requests;
+create policy "room_requests_select"
+  on public.tracker_room_requests for select
+  to authenticated
+  using (
+    requester_id = (select auth.uid())
+    or exists (
+      select 1 from public.tracker_rooms r
+      where r.id = room_id and r.owner_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "room_requests_insert_self" on public.tracker_room_requests;
+create policy "room_requests_insert_self"
+  on public.tracker_room_requests for insert
+  to authenticated
+  with check (requester_id = (select auth.uid()));
+
+drop policy if exists "room_requests_update_owner" on public.tracker_room_requests;
+create policy "room_requests_update_owner"
+  on public.tracker_room_requests for update
+  to authenticated
+  using (
+    exists (
+      select 1 from public.tracker_rooms r
+      where r.id = room_id and r.owner_id = (select auth.uid())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.tracker_rooms r
+      where r.id = room_id and r.owner_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "room_requests_delete_owner" on public.tracker_room_requests;
+create policy "room_requests_delete_owner"
+  on public.tracker_room_requests for delete
+  to authenticated
+  using (
+    requester_id = (select auth.uid())
+    or exists (
+      select 1 from public.tracker_rooms r
+      where r.id = room_id and r.owner_id = (select auth.uid())
+    )
+  );
+
+-- Davet koduyla odaya katılma İSTEĞİ gönderme (hemen üye yapmaz!)
+create or replace function public.request_join_room_by_code(p_code text, p_login text)
 returns jsonb
 language plpgsql
 security definer
@@ -179,12 +240,80 @@ begin
     raise exception 'Geçersiz davet kodu.';
   end if;
 
-  insert into public.tracker_room_members (room_id, user_id, user_login)
-  values (v_room.id, auth.uid(), coalesce(p_login, ''))
-  on conflict (room_id, user_id) do update set user_login = excluded.user_login;
+  -- Zaten üye ise bildir
+  if exists (
+    select 1 from public.tracker_room_members
+    where room_id = v_room.id and user_id = auth.uid()
+  ) then
+    return jsonb_build_object('status', 'already_member', 'room_id', v_room.id, 'room_name', v_room.name);
+  end if;
 
-  return to_jsonb(v_room);
+  insert into public.tracker_room_requests (room_id, requester_id, requester_login, status)
+  values (v_room.id, auth.uid(), coalesce(p_login, ''), 'pending')
+  on conflict (room_id, requester_id)
+  do update set status = 'pending', requester_login = excluded.requester_login, created_at = now();
+
+  return jsonb_build_object('status', 'pending', 'room_id', v_room.id, 'room_name', v_room.name);
 end;
 $$;
 
-grant execute on function public.join_room_by_code(text, text) to authenticated;
+-- Oda sahibinin isteği ONAYLAMA fonksiyonu
+create or replace function public.approve_room_request(p_request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_req public.tracker_room_requests%rowtype;
+  v_room public.tracker_rooms%rowtype;
+begin
+  select * into v_req from public.tracker_room_requests where id = p_request_id;
+  if not found then
+    raise exception 'İstek bulunamadı.';
+  end if;
+
+  select * into v_room from public.tracker_rooms where id = v_req.room_id;
+  if not found or v_room.owner_id <> auth.uid() then
+    raise exception 'Bu isteği yalnızca oda sahibi onaylayabilir.';
+  end if;
+
+  update public.tracker_room_requests set status = 'approved' where id = p_request_id;
+
+  insert into public.tracker_room_members (room_id, user_id, user_login)
+  values (v_req.room_id, v_req.requester_id, v_req.requester_login)
+  on conflict (room_id, user_id) do update set user_login = excluded.user_login;
+
+  return jsonb_build_object('ok', true, 'room_id', v_req.room_id);
+end;
+$$;
+
+-- Oda sahibinin isteği REDDETME fonksiyonu
+create or replace function public.reject_room_request(p_request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_req public.tracker_room_requests%rowtype;
+  v_room public.tracker_rooms%rowtype;
+begin
+  select * into v_req from public.tracker_room_requests where id = p_request_id;
+  if not found then
+    raise exception 'İstek bulunamadı.';
+  end if;
+
+  select * into v_room from public.tracker_rooms where id = v_req.room_id;
+  if not found or v_room.owner_id <> auth.uid() then
+    raise exception 'Bu isteği yalnızca oda sahibi reddedebilir.';
+  end if;
+
+  update public.tracker_room_requests set status = 'rejected' where id = p_request_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+grant execute on function public.request_join_room_by_code(text, text) to authenticated;
+grant execute on function public.approve_room_request(uuid) to authenticated;
+grant execute on function public.reject_room_request(uuid) to authenticated;

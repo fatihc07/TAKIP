@@ -184,4 +184,14 @@ export interface RoomInfo {
   member_count?: number
 }
 
+export interface RoomJoinRequest {
+  id: string
+  room_id: string
+  room_name?: string
+  requester_id: string
+  requester_login: string
+  status: 'pending' | 'approved' | 'rejected'
+  created_at: string
+}
+
 export type ActiveTab = 'genel' | 'makale' | 'proje' | 'zaman' | 'hareket'

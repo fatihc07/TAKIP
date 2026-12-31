@@ -11,19 +11,22 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import type { RoomInfo } from '../types'
+import type { RoomInfo, RoomJoinRequest } from '../types'
 
 interface RoomsModalProps {
   open: boolean
   onClose: () => void
   rooms: RoomInfo[]
+  incomingRequests: RoomJoinRequest[]
   activeRoomId: string
   actorName: string
   isAdmin: boolean
   setupMissing: boolean
   onSelectRoom: (roomId: string) => void
   onCreateRoom: (name: string) => Promise<void>
-  onJoinRoom: (code: string) => Promise<void>
+  onRequestJoinRoom: (code: string) => Promise<string>
+  onApproveRequest: (requestId: string) => Promise<void>
+  onRejectRequest: (requestId: string) => Promise<void>
   onDeleteRoom: (room: RoomInfo) => Promise<void>
 }
 
@@ -31,19 +34,23 @@ export function RoomsModal({
   open,
   onClose,
   rooms,
+  incomingRequests,
   activeRoomId,
   actorName,
   isAdmin,
   setupMissing,
   onSelectRoom,
   onCreateRoom,
-  onJoinRoom,
+  onRequestJoinRoom,
+  onApproveRequest,
+  onRejectRequest,
   onDeleteRoom,
 }: RoomsModalProps) {
   const [newName, setNewName] = useState('')
   const [joinCode, setJoinCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
   if (!open) return null
@@ -68,11 +75,13 @@ export function RoomsModal({
     if (!joinCode.trim()) return
     setBusy(true)
     setError('')
+    setSuccessMsg('')
     try {
-      await onJoinRoom(joinCode.trim())
+      const msg = await onRequestJoinRoom(joinCode.trim())
       setJoinCode('')
+      setSuccessMsg(msg)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Odaya katılınamadı.')
+      setError(err instanceof Error ? err.message : 'Katılma isteği gönderilemedi.')
     } finally {
       setBusy(false)
     }
@@ -128,6 +137,57 @@ export function RoomsModal({
         {error && (
           <div className="mb-4 rounded-[10px] border border-[#ffa16c]/35 bg-[#ffa16c]/10 px-3.5 py-2.5 text-[12px] text-[#ffa16c]">
             {error}
+          </div>
+        )}
+
+        {successMsg && (
+          <div className="mb-4 rounded-[10px] border border-[#4ebe96]/35 bg-[#4ebe96]/10 px-3.5 py-2.5 text-[12px] text-[#4ebe96]">
+            {successMsg}
+          </div>
+        )}
+
+        {/* Incoming Pending Join Requests (only for room owners) */}
+        {incomingRequests.length > 0 && (
+          <div className="mb-5 rounded-[12px] border border-[#ffa16c]/35 bg-[#ffa16c]/8 p-4 space-y-2.5">
+            <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#ffa16c]">
+              Gelen Katılma İstekleri ({incomingRequests.length})
+            </div>
+            <div className="space-y-2">
+              {incomingRequests.map((req) => {
+                const roomName = rooms.find((r) => r.id === req.room_id)?.name || 'Oda'
+                return (
+                  <div
+                    key={req.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-white/[0.08] bg-[#131313] px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold text-white">
+                        @{req.requester_login || 'kullanici'}
+                      </div>
+                      <div className="text-[11px] text-[#868f97]">
+                        <span className="text-[#cccccc]">{roomName}</span> odasına katılmak istiyor
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void onApproveRequest(req.id)}
+                        className="fey-pill bg-[#4ebe96]/20 border border-[#4ebe96]/50 px-3 py-1 text-[11px] font-medium text-[#4ebe96] hover:bg-[#4ebe96]/30 cursor-pointer"
+                      >
+                        Kabul Et
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRejectRequest(req.id)}
+                        className="fey-pill border border-white/[0.12] px-3 py-1 text-[11px] text-[#868f97] hover:text-[#ffa16c] hover:border-[#ffa16c]/40 cursor-pointer"
+                      >
+                        Reddet
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </div>
         )}
 
@@ -283,9 +343,12 @@ export function RoomsModal({
               disabled={busy || !joinCode.trim()}
               className="fey-btn-ghost inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12px] font-medium cursor-pointer disabled:opacity-50 shrink-0"
             >
-              Katıl
+              İstek Gönder
             </button>
           </div>
+          <p className="text-[11px] text-[#6f7780]">
+            Oda sahibi isteğini kabul ettiğinde oda listende görünür.
+          </p>
         </form>
       </div>
     </div>

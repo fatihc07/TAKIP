@@ -1,5 +1,5 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
-import type { BranchFile, GitHubUser, RoomInfo, TrackerDatabase, WordAttachment } from '../types'
+import type { BranchFile, GitHubUser, RoomInfo, RoomJoinRequest, TrackerDatabase, WordAttachment } from '../types'
 import { uid } from '../utils/metrics'
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || ''
@@ -186,14 +186,41 @@ export async function createRoom(name: string, actorLogin: string): Promise<Room
   return data as RoomInfo
 }
 
-export async function joinRoomByCode(code: string, actorLogin: string): Promise<RoomInfo> {
+export async function requestJoinRoomByCode(
+  code: string,
+  actorLogin: string
+): Promise<{ status: 'pending' | 'already_member'; room_id: string; room_name: string }> {
   if (!supabase) throw new Error('Supabase bağlantısı aktif değil.')
-  const { data, error } = await supabase.rpc('join_room_by_code', {
+  const { data, error } = await supabase.rpc('request_join_room_by_code', {
     p_code: code.trim(),
     p_login: actorLogin,
   })
   if (error) throw new Error(error.message)
-  return data as RoomInfo
+  return data as { status: 'pending' | 'already_member'; room_id: string; room_name: string }
+}
+
+export async function listIncomingRoomRequests(): Promise<RoomJoinRequest[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('tracker_room_requests')
+    .select('id, room_id, requester_id, requester_login, status, created_at')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: false })
+
+  if (error) throw new Error(error.message)
+  return (data ?? []) as RoomJoinRequest[]
+}
+
+export async function approveRoomRequest(requestId: string): Promise<void> {
+  if (!supabase) return
+  const { error } = await supabase.rpc('approve_room_request', { p_request_id: requestId })
+  if (error) throw new Error(error.message)
+}
+
+export async function rejectRoomRequest(requestId: string): Promise<void> {
+  if (!supabase) return
+  const { error } = await supabase.rpc('reject_room_request', { p_request_id: requestId })
+  if (error) throw new Error(error.message)
 }
 
 export async function deleteRoom(roomId: string): Promise<void> {

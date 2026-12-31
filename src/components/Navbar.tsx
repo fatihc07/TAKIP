@@ -11,6 +11,7 @@ interface NavbarProps {
   onOpenReport: () => void
   onOpenRooms: () => void
   activeRoomName: string
+  pendingRequestsCount?: number
   onTogglePush: () => void
   pushSubscribed: boolean
   lastBackupAt?: string | null
@@ -37,6 +38,7 @@ export function Navbar({
   onOpenReport,
   onOpenRooms,
   activeRoomName,
+  pendingRequestsCount = 0,
   onTogglePush,
   pushSubscribed,
   lastBackupAt,
@@ -77,11 +79,16 @@ export function Navbar({
           <button
             type="button"
             onClick={onOpenRooms}
-            className="fey-pill inline-flex items-center gap-1.5 border border-white/[0.1] bg-[#131313] px-2.5 py-1 text-[11px] font-medium text-[#cccccc] hover:border-[#479ffa]/50 hover:text-white cursor-pointer max-w-[130px] sm:max-w-[170px]"
-            title="Oda değiştir / yeni oda oluştur"
+            className="fey-pill inline-flex items-center gap-1.5 border border-white/[0.1] bg-[#131313] px-2.5 py-1 text-[11px] font-medium text-[#cccccc] hover:border-[#479ffa]/50 hover:text-white cursor-pointer max-w-[140px] sm:max-w-[190px]"
+            title="Oda değiştir / katılma istekleri / yeni oda oluştur"
           >
             <Users className="h-3 w-3 text-[#479ffa] shrink-0" />
             <span className="truncate">{activeRoomName}</span>
+            {pendingRequestsCount > 0 && (
+              <span className="fey-pill bg-[#ffa16c] text-[#0b0b0b] px-1.5 py-0.2 text-[9.5px] font-bold font-tnum shrink-0">
+                {pendingRequestsCount}
+              </span>
+            )}
           </button>
         </div>
 
