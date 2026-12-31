@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   BookOpenCheck,
   Calendar,
   Check,
@@ -16,6 +18,7 @@ import {
   FolderKanban,
   FolderOpen,
   GitBranch,
+  GripVertical,
   Loader2,
   Lock,
   Pencil,
@@ -48,6 +51,7 @@ interface DetailViewProps {
   // Branches
   onAddBranch: (title: string, description: string, owner: OwnerRole, targetDate?: string) => void
   onUpdateBranchTargetDate: (branchId: string, targetDate: string) => void
+  onMoveBranch: (fromIndex: number, toIndex: number) => void
   onDeleteBranch: (branchId: string) => void
   onToggleBranchCollapse: (branchId: string) => void
   // Tasks
@@ -109,6 +113,7 @@ export function DetailView({
   onUpdateCurrentFocus,
   onAddBranch,
   onUpdateBranchTargetDate,
+  onMoveBranch,
   onDeleteBranch,
   onToggleBranchCollapse,
   onAddTask,
@@ -172,6 +177,10 @@ export function DetailView({
   const [uploadingFolderId, setUploadingFolderId] = useState<string | null>(null)
   const [folderNotes, setFolderNotes] = useState<Record<string, string>>({})
   const [uploadError, setUploadError] = useState('')
+  const [dragBranchIdx, setDragBranchIdx] = useState<number | null>(null)
+  const [dragOverBranchIdx, setDragOverBranchIdx] = useState<number | null>(null)
+  const [dragOverTaskId, setDragOverTaskId] = useState<string | null>(null)
+  const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null)
 
   const [needText, setNeedText] = useState('')
   const [needOwner, setNeedOwner] = useState<OwnerRole>(actorName)
@@ -186,10 +195,7 @@ export function DetailView({
   const [responseNote, setResponseNote] = useState('')
   const [responseDate, setResponseDate] = useState(todayISO())
 
-  const handleWordFilePick = async (branchId: string, taskId: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
+  const uploadWordDirect = async (branchId: string, taskId: string, file: File) => {
     setUploadError('')
     setUploadingTaskId(taskId)
     try {
@@ -198,6 +204,27 @@ export function DetailView({
       setUploadError(err instanceof Error ? err.message : 'Word dosyası yüklenemedi.')
     } finally {
       setUploadingTaskId(null)
+    }
+  }
+
+  const handleWordFilePick = async (branchId: string, taskId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    await uploadWordDirect(branchId, taskId, file)
+  }
+
+  const uploadFolderDirect = async (branchId: string, file: File) => {
+    setUploadError('')
+    setUploadingFolderId(branchId)
+    try {
+      await onUploadBranchFile(branchId, file, folderNotes[branchId])
+      setFolderNotes((prev) => ({ ...prev, [branchId]: '' }))
+      setOpenFolderIds((prev) => ({ ...prev, [branchId]: true }))
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Dosya klasöre yüklenemedi.')
+    } finally {
+      setUploadingFolderId(null)
     }
   }
 
@@ -220,17 +247,7 @@ export function DetailView({
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    setUploadError('')
-    setUploadingFolderId(branchId)
-    try {
-      await onUploadBranchFile(branchId, file, folderNotes[branchId])
-      setFolderNotes((prev) => ({ ...prev, [branchId]: '' }))
-      setOpenFolderIds((prev) => ({ ...prev, [branchId]: true }))
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Dosya klasöre yüklenemedi.')
-    } finally {
-      setUploadingFolderId(null)
-    }
+    await uploadFolderDirect(branchId, file)
   }
 
   const getFileTypeBadge = (name: string): { label: string; cls: string } => {
@@ -825,13 +842,45 @@ export function DetailView({
             const isComplete = bp.total > 0 && bp.done === bp.total
             const branchRem = daysRemaining(branch.targetDate)
             return (
-              <section key={branch.id} className="fey-card overflow-hidden">
+              <section
+                key={branch.id}
+                draggable
+                onDragStart={(e) => {
+                  // Only start branch drag when not dragging a file from OS
+                  if (e.dataTransfer.types.includes('Files')) return
+                  setDragBranchIdx(idx)
+                  e.dataTransfer.effectAllowed = 'move'
+                }}
+                onDragOver={(e) => {
+                  if (dragBranchIdx === null || dragBranchIdx === idx) return
+                  e.preventDefault()
+                  setDragOverBranchIdx(idx)
+                }}
+                onDragLeave={() => {
+                  if (dragOverBranchIdx === idx) setDragOverBranchIdx(null)
+                }}
+                onDrop={(e) => {
+                  if (dragBranchIdx === null || dragBranchIdx === idx) return
+                  e.preventDefault()
+                  onMoveBranch(dragBranchIdx, idx)
+                  setDragBranchIdx(null)
+                  setDragOverBranchIdx(null)
+                }}
+                onDragEnd={() => {
+                  setDragBranchIdx(null)
+                  setDragOverBranchIdx(null)
+                }}
+                className={`fey-card overflow-hidden transition ${
+                  dragOverBranchIdx === idx ? 'border-[#479ffa] ring-1 ring-[#479ffa]/40' : ''
+                } ${dragBranchIdx === idx ? 'opacity-65' : ''}`}
+              >
                 {/* Branch Header */}
                 <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 bg-white/[0.015]">
                   <button
                     onClick={() => onToggleBranchCollapse(branch.id)}
-                    className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                   >
+                    <GripVertical className="h-3.5 w-3.5 text-[#525252] shrink-0 hidden sm:block cursor-grab" />
                     {branch.collapsed ? (
                       <ChevronRight className="h-4 w-4 text-[#868f97] shrink-0" />
                     ) : (
@@ -998,6 +1047,28 @@ export function DetailView({
                     <span className="font-tnum text-[11px] text-[#868f97] hidden sm:inline">
                       {bp.done}/{bp.total}
                     </span>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => onMoveBranch(idx, idx - 1)}
+                        className="p-1 text-[#6f7780] hover:text-white disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed transition"
+                        title="Yukarı taşı"
+                        aria-label="Yukarı taşı"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === item.branches.length - 1}
+                        onClick={() => onMoveBranch(idx, idx + 1)}
+                        className="p-1 text-[#6f7780] hover:text-white disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed transition"
+                        title="Aşağı taşı"
+                        aria-label="Aşağı taşı"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                     <button
                       onClick={() => {
                         if (window.confirm(`"${branch.title}" dalını silmek istediğine emin misin?`)) {
@@ -1012,9 +1083,33 @@ export function DetailView({
                   </div>
                 </div>
 
-                {/* Branch Folder / Bohça Panel (PDF, Word, Sunum, Excel, Görsel, vb.) */}
+                {/* Branch Folder / Bohça Panel (PDF, Word, Sunum, Excel, Görsel, vb.) — Drag & Drop enabled */}
                 {openFolderIds[branch.id] && (
-                  <div className="border-t border-white/[0.06] bg-[#131313]/90 px-4 sm:px-5 py-4 space-y-3 animate-in">
+                  <div
+                    onDragOver={(e) => {
+                      if (!e.dataTransfer.types.includes('Files')) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setDragOverFolderId(branch.id)
+                    }}
+                    onDragLeave={(e) => {
+                      e.stopPropagation()
+                      if (dragOverFolderId === branch.id) setDragOverFolderId(null)
+                    }}
+                    onDrop={(e) => {
+                      if (!e.dataTransfer.files?.length) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setDragOverFolderId(null)
+                      const file = e.dataTransfer.files[0]
+                      if (file) void uploadFolderDirect(branch.id, file)
+                    }}
+                    className={`border-t px-4 sm:px-5 py-4 space-y-3 animate-in transition ${
+                      dragOverFolderId === branch.id
+                        ? 'border-[#479ffa] bg-[#479ffa]/10 ring-1 ring-inset ring-[#479ffa]/40'
+                        : 'border-white/[0.06] bg-[#131313]/90'
+                    }`}
+                  >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2 text-[12px] font-medium text-white">
                         <FolderOpen className="h-4 w-4 text-[#ffa16c]" />
@@ -1054,8 +1149,8 @@ export function DetailView({
                     </div>
 
                     {!branch.folderFiles || branch.folderFiles.length === 0 ? (
-                      <div className="rounded-[10px] border border-dashed border-white/[0.1] px-4 py-4 text-center text-[12px] text-[#868f97]">
-                        Bu dalın klasörü boş. PDF, Word, sunum (PPTX), Excel veya görsel ekleyebilirsin.
+                      <div className="rounded-[10px] border border-dashed border-white/[0.12] px-4 py-4 text-center text-[12px] text-[#868f97]">
+                        Bu dalın klasörü boş. PDF, Word, sunum (PPTX), Excel veya görseli buraya <strong>sürükleyip bırakabilir</strong> ya da <strong>Dosya Ekle</strong>’ye basabilirsin.
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -1139,7 +1234,32 @@ export function DetailView({
                         const subDone = task.subTasks.filter((s) => s.done).length
                         const taskLocked = isLockedByOther(task.done, task.completedBy, actorName)
                         return (
-                          <div key={task.id} className="px-4 sm:px-5 py-3 hover:bg-white/[0.015] transition">
+                          <div
+                            key={task.id}
+                            onDragOver={(e) => {
+                              if (!e.dataTransfer.types.includes('Files')) return
+                              e.preventDefault()
+                              e.stopPropagation()
+                              setDragOverTaskId(task.id)
+                            }}
+                            onDragLeave={(e) => {
+                              e.stopPropagation()
+                              if (dragOverTaskId === task.id) setDragOverTaskId(null)
+                            }}
+                            onDrop={(e) => {
+                              if (!e.dataTransfer.files?.length) return
+                              e.preventDefault()
+                              e.stopPropagation()
+                              setDragOverTaskId(null)
+                              const file = e.dataTransfer.files[0]
+                              if (file) void uploadWordDirect(branch.id, task.id, file)
+                            }}
+                            className={`px-4 sm:px-5 py-3 transition ${
+                              dragOverTaskId === task.id
+                                ? 'bg-[#479ffa]/12 ring-1 ring-inset ring-[#479ffa]/50'
+                                : 'hover:bg-white/[0.015]'
+                            }`}
+                          >
                             <div className="flex flex-wrap sm:flex-nowrap items-start gap-2.5 sm:gap-3">
                               {/* Check button */}
                               <button

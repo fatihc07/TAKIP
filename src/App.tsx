@@ -779,8 +779,8 @@ export default function App() {
               mutateSelectedItem(
                 (it) => {
                   const nextBranches = [
-                    ...it.branches,
                     { id: uid('br'), title, description, owner, targetDate, tasks: [] },
+                    ...it.branches,
                   ]
                   const latestTarget = nextBranches
                     .map((b) => b.targetDate)
@@ -800,6 +800,28 @@ export default function App() {
                 { type: 'branch_added', message: `Yeni dal eklendi: "${title}"` }
               )
             }
+            onMoveBranch={(fromIndex, toIndex) => {
+              if (
+                fromIndex === toIndex ||
+                fromIndex < 0 ||
+                toIndex < 0 ||
+                fromIndex >= selectedItem.branches.length ||
+                toIndex >= selectedItem.branches.length
+              ) {
+                return
+              }
+              const moved = selectedItem.branches[fromIndex]
+              mutateSelectedItem(
+                (it) => {
+                  const next = [...it.branches]
+                  const [removed] = next.splice(fromIndex, 1)
+                  next.splice(toIndex, 0, removed)
+                  return { ...it, branches: next }
+                },
+                undefined,
+                moved ? `"${moved.title}" dalının sırası güncellendi.` : 'Dal sıralaması güncellendi.'
+              )
+            }}
             onUpdateBranchTargetDate={(branchId, targetDate) => {
               const targetBranch = selectedItem.branches.find((b) => b.id === branchId)
               mutateSelectedItem(
