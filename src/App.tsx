@@ -28,6 +28,7 @@ import {
   signOutUser,
   subscribeSharedWorkspace,
   supabase,
+  uploadBranchFile,
   uploadWordFile,
 } from './services/supabase'
 import type {
@@ -1064,6 +1065,54 @@ export default function App() {
                 }),
                 undefined,
                 `Makale final Word dosyası silindi: "${attachment.name}"`
+              )
+            }}
+            onUploadBranchFile={async (branchId, file, note) => {
+              const branch = selectedItem.branches.find((b) => b.id === branchId)
+              const uploaded = await uploadBranchFile({
+                file,
+                itemId: selectedItem.id,
+                branchId,
+                actorLogin: actorName,
+                note,
+              })
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  branches: it.branches.map((b) =>
+                    b.id === branchId
+                      ? { ...b, folderFiles: [uploaded, ...(b.folderFiles ?? [])] }
+                      : b
+                  ),
+                }),
+                {
+                  type: 'task_done',
+                  message: `${branch ? `${branch.title} klasörüne` : 'Klasöre'} dosya eklendi: "${uploaded.name}"`,
+                }
+              )
+            }}
+            onDeleteBranchFile={async (branchId, file) => {
+              if (
+                file.uploadedBy &&
+                file.uploadedBy.toLowerCase() !== actorName.toLowerCase()
+              ) {
+                return
+              }
+              await deleteWordFile(file.storagePath)
+              mutateSelectedItem(
+                (it) => ({
+                  ...it,
+                  branches: it.branches.map((b) =>
+                    b.id === branchId
+                      ? {
+                          ...b,
+                          folderFiles: (b.folderFiles ?? []).filter((f) => f.id !== file.id),
+                        }
+                      : b
+                  ),
+                }),
+                undefined,
+                `Klasörden dosya silindi: "${file.name}"`
               )
             }}
             onAddNeed={(text, owner: OwnerRole) =>

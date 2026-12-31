@@ -32,6 +32,18 @@ export interface WordAttachment {
   versionNumber: number
 }
 
+export interface BranchFile {
+  id: string
+  name: string
+  size: number
+  mimeType: string
+  storagePath: string
+  url: string
+  uploadedAt: string
+  uploadedBy: string
+  note?: string
+}
+
 export interface TaskItem {
   id: string
   title: string
@@ -59,6 +71,7 @@ export interface Branch {
   revisionRound?: number
   tasks: TaskItem[]
   finalAttachment?: WordAttachment
+  folderFiles?: BranchFile[]
 }
 
 export interface NeedItem {

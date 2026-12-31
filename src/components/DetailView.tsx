@@ -12,7 +12,9 @@ import {
   ExternalLink,
   FileText,
   FileUp,
+  Folder,
   FolderKanban,
+  FolderOpen,
   GitBranch,
   Loader2,
   Lock,
@@ -23,7 +25,7 @@ import {
   Trash2,
   User,
 } from 'lucide-react'
-import type { ItemStatus, MemberInfo, OwnerRole, Priority, TaskItem, TrackedItem, WordAttachment } from '../types'
+import type { BranchFile, ItemStatus, MemberInfo, OwnerRole, Priority, TaskItem, TrackedItem, WordAttachment } from '../types'
 import {
   calcBranchProgress,
   calcItemProgress,
@@ -63,6 +65,9 @@ interface DetailViewProps {
   onDeleteBranchFinalWord: (branchId: string, attachment: WordAttachment) => Promise<void>
   onUploadPaperFinalWord: (file: File) => Promise<void>
   onDeletePaperFinalWord: (attachment: WordAttachment) => Promise<void>
+  // Branch folder / bohça (any file: PDF, Word, PPTX, etc.)
+  onUploadBranchFile: (branchId: string, file: File, note?: string) => Promise<void>
+  onDeleteBranchFile: (branchId: string, file: BranchFile) => Promise<void>
   // Needs
   onAddNeed: (text: string, owner: OwnerRole) => void
   onToggleNeed: (needId: string) => void
@@ -118,6 +123,8 @@ export function DetailView({
   onDeleteBranchFinalWord,
   onUploadPaperFinalWord,
   onDeletePaperFinalWord,
+  onUploadBranchFile,
+  onDeleteBranchFile,
   onAddNeed,
   onToggleNeed,
   onDeleteNeed,
@@ -161,6 +168,9 @@ export function DetailView({
   const [uploadingTaskId, setUploadingTaskId] = useState<string | null>(null)
   const [uploadingBranchFinalId, setUploadingBranchFinalId] = useState<string | null>(null)
   const [uploadingPaperFinal, setUploadingPaperFinal] = useState(false)
+  const [openFolderIds, setOpenFolderIds] = useState<Record<string, boolean>>({})
+  const [uploadingFolderId, setUploadingFolderId] = useState<string | null>(null)
+  const [folderNotes, setFolderNotes] = useState<Record<string, string>>({})
   const [uploadError, setUploadError] = useState('')
 
   const [needText, setNeedText] = useState('')
@@ -204,6 +214,41 @@ export function DetailView({
     } finally {
       setUploadingBranchFinalId(null)
     }
+  }
+
+  const handleFolderFilePick = async (branchId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setUploadError('')
+    setUploadingFolderId(branchId)
+    try {
+      await onUploadBranchFile(branchId, file, folderNotes[branchId])
+      setFolderNotes((prev) => ({ ...prev, [branchId]: '' }))
+      setOpenFolderIds((prev) => ({ ...prev, [branchId]: true }))
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Dosya klasöre yüklenemedi.')
+    } finally {
+      setUploadingFolderId(null)
+    }
+  }
+
+  const getFileTypeBadge = (name: string): { label: string; cls: string } => {
+    const ext = name.split('.').pop()?.toLowerCase() ?? ''
+    if (ext === 'pdf') return { label: 'PDF', cls: 'border-[#ffa16c]/40 bg-[#ffa16c]/10 text-[#ffa16c]' }
+    if (ext === 'doc' || ext === 'docx' || ext === 'odt') {
+      return { label: 'DOC', cls: 'border-[#479ffa]/40 bg-[#479ffa]/10 text-[#479ffa]' }
+    }
+    if (ext === 'ppt' || ext === 'pptx' || ext === 'key') {
+      return { label: 'PPT', cls: 'border-[#ffa16c]/40 bg-[#ffa16c]/10 text-[#ffa16c]' }
+    }
+    if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') {
+      return { label: 'XLS', cls: 'border-[#4ebe96]/40 bg-[#4ebe96]/10 text-[#4ebe96]' }
+    }
+    if (['png', 'jpg', 'jpeg', 'webp', 'svg'].includes(ext)) {
+      return { label: 'IMG', cls: 'border-[#4ebe96]/40 bg-[#4ebe96]/10 text-[#4ebe96]' }
+    }
+    return { label: (ext || 'FILE').toUpperCase().slice(0, 4), cls: 'border-white/15 bg-white/[0.06] text-[#cccccc]' }
   }
 
   const handlePaperFinalPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -824,6 +869,33 @@ export function DetailView({
                   </button>
 
                   <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 w-full sm:w-auto shrink-0 pt-1 sm:pt-0">
+                    {/* Branch Folder / Bohça toggle pill */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setOpenFolderIds((prev) => ({ ...prev, [branch.id]: !prev[branch.id] }))
+                      }}
+                      className={`fey-pill inline-flex items-center gap-1.5 border px-2.5 py-1 text-[11px] font-medium cursor-pointer transition ${
+                        openFolderIds[branch.id]
+                          ? 'border-[#479ffa]/60 bg-[#479ffa]/12 text-white'
+                          : (branch.folderFiles?.length ?? 0) > 0
+                          ? 'border-white/[0.18] bg-[#131313] text-[#e6e6e6] hover:border-white/30'
+                          : 'border-white/[0.08] bg-transparent text-[#868f97] hover:text-white'
+                      }`}
+                      title="Bu dalın dosya klasörünü (bohçasını) aç: PDF, Word, sunum, görsel vb."
+                    >
+                      {openFolderIds[branch.id] ? (
+                        <FolderOpen className="h-3 w-3 text-[#479ffa]" />
+                      ) : (
+                        <Folder className="h-3 w-3 text-[#ffa16c]" />
+                      )}
+                      <span>Klasör</span>
+                      <span className="font-tnum text-[10px] opacity-80">
+                        {branch.folderFiles?.length ?? 0}
+                      </span>
+                    </button>
+
                     {/* Branch Final Word badge/upload */}
                     {item.type === 'makale' && (
                       <div className="flex items-center gap-1.5">
@@ -939,6 +1011,124 @@ export function DetailView({
                     </button>
                   </div>
                 </div>
+
+                {/* Branch Folder / Bohça Panel (PDF, Word, Sunum, Excel, Görsel, vb.) */}
+                {openFolderIds[branch.id] && (
+                  <div className="border-t border-white/[0.06] bg-[#131313]/90 px-4 sm:px-5 py-4 space-y-3 animate-in">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2 text-[12px] font-medium text-white">
+                        <FolderOpen className="h-4 w-4 text-[#ffa16c]" />
+                        <span>{branch.title} — Dosya Klasörü</span>
+                        <span className="fey-pill bg-white/[0.06] px-2 py-0.5 text-[10px] font-tnum text-[#868f97]">
+                          {branch.folderFiles?.length ?? 0} dosya
+                        </span>
+                      </div>
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input
+                          type="text"
+                          value={folderNotes[branch.id] ?? ''}
+                          onChange={(e) =>
+                            setFolderNotes((prev) => ({ ...prev, [branch.id]: e.target.value }))
+                          }
+                          placeholder="Kısa not (opsiyonel)..."
+                          className="fey-input px-2.5 py-1.5 text-[11.5px] sm:w-[190px]"
+                        />
+                        <label
+                          className={`fey-btn-primary inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-[11.5px] font-medium cursor-pointer shrink-0 ${
+                            uploadingFolderId === branch.id ? 'opacity-60 pointer-events-none' : ''
+                          }`}
+                        >
+                          {uploadingFolderId === branch.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#479ffa]" />
+                          ) : (
+                            <FileUp className="h-3.5 w-3.5 text-[#ffa16c]" />
+                          )}
+                          <span>Dosya Ekle</span>
+                          <input
+                            type="file"
+                            className="hidden"
+                            onChange={(e) => void handleFolderFilePick(branch.id, e)}
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    {!branch.folderFiles || branch.folderFiles.length === 0 ? (
+                      <div className="rounded-[10px] border border-dashed border-white/[0.1] px-4 py-4 text-center text-[12px] text-[#868f97]">
+                        Bu dalın klasörü boş. PDF, Word, sunum (PPTX), Excel veya görsel ekleyebilirsin.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {branch.folderFiles.map((f) => {
+                          const badge = getFileTypeBadge(f.name)
+                          const canDeleteFile =
+                            !f.uploadedBy ||
+                            f.uploadedBy.toLowerCase() === actorName.toLowerCase()
+                          return (
+                            <div
+                              key={f.id}
+                              className="flex items-start justify-between gap-2.5 rounded-[10px] border border-white/[0.08] bg-[#191919] px-3 py-2.5"
+                            >
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <span
+                                  className={`fey-pill shrink-0 border px-1.5 py-0.5 text-[9.5px] font-tnum font-semibold mt-0.5 ${badge.cls}`}
+                                >
+                                  {badge.label}
+                                </span>
+                                <div className="min-w-0">
+                                  <a
+                                    href={f.url}
+                                    download={f.name}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="block text-[12.5px] font-medium text-white hover:text-[#479ffa] break-all sm:truncate"
+                                    title={f.name}
+                                  >
+                                    {f.name}
+                                  </a>
+                                  {f.note && (
+                                    <p className="text-[11px] text-[#cccccc] mt-0.5 break-words">
+                                      {f.note}
+                                    </p>
+                                  )}
+                                  <div className="mt-0.5 text-[10px] text-[#868f97] font-tnum">
+                                    {formatFileSize(f.size)} · {formatDateTimeTR(f.uploadedAt)} · @{f.uploadedBy}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <a
+                                  href={f.url}
+                                  download={f.name}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="p-1 text-[#479ffa] hover:text-white"
+                                  title="İndir / Aç"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </a>
+                                {canDeleteFile && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (window.confirm(`"${f.name}" dosyasını klasörden silmek istediğine emin misin?`)) {
+                                        void onDeleteBranchFile(branch.id, f)
+                                      }
+                                    }}
+                                    className="p-1 text-[#6f7780] hover:text-[#ffa16c] cursor-pointer"
+                                    title="Sil"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Branch Tasks */}
                 {!branch.collapsed && (

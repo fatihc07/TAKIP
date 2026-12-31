@@ -1,5 +1,5 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
-import type { GitHubUser, TrackerDatabase, WordAttachment } from '../types'
+import type { BranchFile, GitHubUser, TrackerDatabase, WordAttachment } from '../types'
 import { uid } from '../utils/metrics'
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || ''
@@ -180,6 +180,47 @@ export async function uploadWordFile(params: {
 export async function deleteWordFile(storagePath: string): Promise<void> {
   if (!supabase) return
   await supabase.storage.from(WORD_BUCKET).remove([storagePath])
+}
+
+export async function uploadBranchFile(params: {
+  file: File
+  itemId: string
+  branchId: string
+  actorLogin: string
+  note?: string
+}): Promise<BranchFile> {
+  if (!supabase) {
+    throw new Error('Supabase bağlantısı aktif değil.')
+  }
+  const safeName = sanitizeFileName(params.file.name)
+  const storagePath = `${params.itemId}/folder_${params.branchId}/${Date.now()}_${safeName}`
+
+  const { error } = await supabase.storage
+    .from(WORD_BUCKET)
+    .upload(storagePath, params.file, {
+      upsert: true,
+      contentType: params.file.type || 'application/octet-stream',
+    })
+
+  if (error) {
+    throw new Error(
+      `Dosya yüklenemedi: ${error.message}. (Supabase'de "${WORD_BUCKET}" bucket'ının oluşturulduğundan emin olun.)`
+    )
+  }
+
+  const { data: pubData } = supabase.storage.from(WORD_BUCKET).getPublicUrl(storagePath)
+
+  return {
+    id: uid('fld'),
+    name: params.file.name,
+    size: params.file.size,
+    mimeType: params.file.type || 'application/octet-stream',
+    storagePath,
+    url: pubData.publicUrl,
+    uploadedAt: new Date().toISOString(),
+    uploadedBy: params.actorLogin,
+    note: params.note?.trim() || undefined,
+  }
 }
 
 export interface BackupSnapshot {
