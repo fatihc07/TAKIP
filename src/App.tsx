@@ -238,6 +238,14 @@ export default function App() {
       .then((list) => {
         setRooms(list)
         setRoomsSetupMissing(false)
+        // Non-admin users never enter the legacy 'shared' room: route them to their first room or open Rooms modal
+        if (!isAdminUser(ghUser.login) && activeRoomId === 'shared') {
+          if (list.length > 0) {
+            handleSelectRoom(list[0].id)
+          } else {
+            setRoomsOpen(true)
+          }
+        }
       })
       .catch(() => {
         setRoomsSetupMissing(true)
@@ -1627,6 +1635,7 @@ export default function App() {
         rooms={rooms}
         activeRoomId={activeRoomId}
         actorName={actorName}
+        isAdmin={isAdmin}
         setupMissing={roomsSetupMissing}
         onSelectRoom={handleSelectRoom}
         onCreateRoom={async (name) => {

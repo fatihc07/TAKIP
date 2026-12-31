@@ -19,6 +19,7 @@ interface RoomsModalProps {
   rooms: RoomInfo[]
   activeRoomId: string
   actorName: string
+  isAdmin: boolean
   setupMissing: boolean
   onSelectRoom: (roomId: string) => void
   onCreateRoom: (name: string) => Promise<void>
@@ -32,6 +33,7 @@ export function RoomsModal({
   rooms,
   activeRoomId,
   actorName,
+  isAdmin,
   setupMissing,
   onSelectRoom,
   onCreateRoom,
@@ -135,29 +137,37 @@ export function RoomsModal({
             Odalarım
           </div>
 
-          {/* Existing default room (preserves current work) */}
-          <button
-            type="button"
-            onClick={() => {
-              onSelectRoom('shared')
-              onClose()
-            }}
-            className={`w-full text-left flex items-center justify-between gap-3 rounded-[12px] border px-4 py-3 transition cursor-pointer ${
-              activeRoomId === 'shared'
-                ? 'border-[#479ffa] bg-[#479ffa]/10'
-                : 'border-white/[0.08] bg-[#131313] hover:border-white/20'
-            }`}
-          >
-            <div>
-              <div className="text-[13.5px] font-semibold text-white">Ana Oda (Mevcut)</div>
-              <div className="text-[11px] text-[#868f97]">Önceki ortak çalışmalar</div>
+          {/* Existing default room (visible only to admin so new advisors never see it) */}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                onSelectRoom('shared')
+                onClose()
+              }}
+              className={`w-full text-left flex items-center justify-between gap-3 rounded-[12px] border px-4 py-3 transition cursor-pointer ${
+                activeRoomId === 'shared'
+                  ? 'border-[#479ffa] bg-[#479ffa]/10'
+                  : 'border-white/[0.08] bg-[#131313] hover:border-white/20'
+              }`}
+            >
+              <div>
+                <div className="text-[13.5px] font-semibold text-white">Ana Oda (Mevcut)</div>
+                <div className="text-[11px] text-[#868f97]">Önceki ortak çalışmalar</div>
+              </div>
+              {activeRoomId === 'shared' && (
+                <span className="fey-pill bg-[#479ffa]/20 px-2.5 py-0.5 text-[10px] font-medium text-[#479ffa]">
+                  Aktif
+                </span>
+              )}
+            </button>
+          )}
+
+          {!isAdmin && rooms.length === 0 && (
+            <div className="rounded-[12px] border border-dashed border-white/[0.12] px-4 py-4 text-center text-[12px] text-[#868f97]">
+              Henüz bir odan yok. Aşağıdan kendi odanı oluşturabilir veya davet koduyla katılabilirsin.
             </div>
-            {activeRoomId === 'shared' && (
-              <span className="fey-pill bg-[#479ffa]/20 px-2.5 py-0.5 text-[10px] font-medium text-[#479ffa]">
-                Aktif
-              </span>
-            )}
-          </button>
+          )}
 
           {rooms.map((room) => {
             const isActive = activeRoomId === room.id
