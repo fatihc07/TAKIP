@@ -1,7 +1,7 @@
 # takip. — Akademik Makale ve Proje Takip Sistemi
 
 > **Canlı Uygulama:** https://fatihc07.github.io/TAKIP/  
-> **Güncel Sürüm:** `v3.1` (`src/version.ts`)  
+> **Güncel Sürüm:** `v3.2` (`src/version.ts`)  
 > **Tasarım Sistemi:** Fey (mat siyah `#0b0b0b`, `#191919` kartlar, `#131313` kuyular, `Inter` `ss01` + `tnum`, `99px` pill kontroller, `#ffa16c` Ember, `#479ffa` Signal, `#4ebe96` Growth)
 
 ## Özellikler

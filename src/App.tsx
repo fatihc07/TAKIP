@@ -186,6 +186,7 @@ export default function App() {
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle')
   const [syncError, setSyncError] = useState('')
   const skipNextRemoteSaveRef = useRef(true)
+  const loadedRoomIdRef = useRef<string | null>(null)
   const saveTimerRef = useRef<number | null>(null)
   const lastBackupAtRef = useRef<number>(0)
 
@@ -201,18 +202,27 @@ export default function App() {
 
     let mounted = true
 
+    const applyUser = (next: GitHubUser | null) => {
+      setGhUser((prev) => {
+        if (!prev && !next) return prev
+        if (prev && next && prev.login === next.login && prev.avatar_url === next.avatar_url && prev.name === next.name) {
+          return prev
+        }
+        return next
+      })
+      setAuthLoading(false)
+    }
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!mounted) return
-      setGhUser(extractGitHubUser(session))
-      setAuthLoading(false)
+      applyUser(extractGitHubUser(session))
     })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return
-      setGhUser(extractGitHubUser(session))
-      setAuthLoading(false)
+      applyUser(extractGitHubUser(session))
     })
 
     return () => {
@@ -227,6 +237,13 @@ export default function App() {
       : rooms.find((r) => r.id === activeRoomId)?.name || 'Oda'
 
   const handleSelectRoom = (roomId: string) => {
+    // Cancel any pending save from the previous room so it NEVER writes into the new room
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    loadedRoomIdRef.current = null
+    skipNextRemoteSaveRef.current = true
     setSelectedItemId(null)
     setActiveRoomId(roomId)
     try {
@@ -276,10 +293,14 @@ export default function App() {
     if (!ghUser || !supabase) return
 
     let active = true
+    loadedRoomIdRef.current = null
+    skipNextRemoteSaveRef.current = true
     setSyncState('syncing')
     setSyncError('')
 
-    fetchSharedWorkspace(activeRoomId)
+    const roomAtStart = activeRoomId
+
+    fetchSharedWorkspace(roomAtStart)
       .then((remote) => {
         if (!active) return
         const base: TrackerDatabase =
@@ -314,11 +335,16 @@ export default function App() {
           ? { ...migrated.db, activity: prunedActivity, updatedAt: new Date().toISOString() }
           : migrated.db
 
-        if (alreadyIn && !migrated.changed && !pruned) {
-          skipNextRemoteSaveRef.current = true
-        }
+        // Mark this room as safely loaded BEFORE allowing any remote saves
+        loadedRoomIdRef.current = roomAtStart
+        skipNextRemoteSaveRef.current = true
         setDb(finalDb)
         setSyncState('synced')
+
+        // If we added a new member or migrated/pruned, persist safely using the exact loaded data
+        if (!alreadyIn || migrated.changed || pruned) {
+          void saveSharedWorkspace(finalDb, ghUser.login, roomAtStart).catch(() => {})
+        }
       })
       .catch((err) => {
         if (!active) return
@@ -326,10 +352,18 @@ export default function App() {
         setSyncError(err instanceof Error ? err.message : 'Ortak veritabanı okunamadı.')
       })
 
-    const unsubscribe = subscribeSharedWorkspace(activeRoomId, (nextRemote) => {
+    const unsubscribe = subscribeSharedWorkspace(roomAtStart, (nextRemote) => {
       if (!active) return
       setDb((current) => {
+        // Ignore stale or duplicate snapshots (never overwrite newer local data with older empty state!)
         if (nextRemote.updatedAt === current.updatedAt) return current
+        if (
+          current.updatedAt &&
+          nextRemote.updatedAt &&
+          nextRemote.updatedAt < current.updatedAt
+        ) {
+          return current
+        }
         skipNextRemoteSaveRef.current = true
         return nextRemote
       })
@@ -343,9 +377,13 @@ export default function App() {
 
     return () => {
       active = false
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
       unsubscribe()
     }
-  }, [ghUser, activeRoomId])
+  }, [ghUser?.login, activeRoomId])
 
   // Load latest backup timestamp & initialize Service Worker / push subscription status
   useEffect(() => {
@@ -372,15 +410,19 @@ export default function App() {
     }
 
     if (!ghUser || !supabase) return
+    // CRITICAL SAFETY GUARD: never save before THIS room has finished loading from Supabase
+    if (loadedRoomIdRef.current !== activeRoomId) return
     if (skipNextRemoteSaveRef.current) {
       skipNextRemoteSaveRef.current = false
       return
     }
 
+    const targetRoomId = activeRoomId
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
     setSyncState('syncing')
     saveTimerRef.current = window.setTimeout(() => {
-      saveSharedWorkspace(db, actorName, activeRoomId)
+      if (loadedRoomIdRef.current !== targetRoomId) return
+      saveSharedWorkspace(db, actorName, targetRoomId)
         .then(() => {
           setSyncState('synced')
           setSyncError('')
@@ -405,7 +447,7 @@ export default function App() {
     return () => {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
     }
-  }, [db, ghUser, actorName])
+  }, [db, ghUser?.login, actorName, activeRoomId])
 
   const handleSignOut = async () => {
     await signOutUser()
